@@ -2,6 +2,7 @@
  * Cadastro / Edição - Mapa da Inclusão
  * Versão: 1.6.0
  * - Corrigido: atribuições protegidas contra elementos ausentes (null-safe)
+ * - Corrigido: renderização das imagens existentes no preview
  * - Edição permite adicionar/remover qualquer campo, inclusive imagens
  * - Separação correta: existentes mantidas | existentes removidas | novas
  * - Remoção no Storage só ocorre após o update do Firestore ter sucesso
@@ -55,6 +56,8 @@ function setValue(id, value) {
   const el = document.getElementById(id);
   if (el) {
     el.value = value ?? "";
+  } else {
+    Logger.debug(`Campo "${id}" não existe no HTML (ignorado)`);
   }
 }
 
@@ -78,6 +81,37 @@ function populateCategorySelect(categories) {
   });
 }
 
+// ===== RENDERIZAR IMAGENS EXISTENTES NO PREVIEW =====
+function renderExistingImages(images) {
+  const previewContainer = document.getElementById("imagePreview");
+  if (!previewContainer) {
+    Logger.warn("Elemento #imagePreview não encontrado no DOM");
+    return;
+  }
+
+  previewContainer.innerHTML = "";
+
+  if (!images || images.length === 0) {
+    Logger.info("Nenhuma imagem existente para renderizar");
+    return;
+  }
+
+  images.forEach((url, index) => {
+    const div = document.createElement("div");
+    div.className = "preview-item";
+    div.dataset.existingUrl = url;
+    div.innerHTML = `
+      <img src="${url}" alt="Imagem ${index + 1}">
+      <button type="button" class="remove-image" data-url="${url}" title="Remover imagem">
+        <i class="fas fa-times"></i>
+      </button>
+    `;
+    previewContainer.appendChild(div);
+  });
+
+  Logger.info(`${images.length} imagem(ns) existente(s) renderizada(s) no preview`);
+}
+
 // ===== CARREGAR PARA EDIÇÃO =====
 async function loadLocationForEdit(id) {
   try {
@@ -89,6 +123,12 @@ async function loadLocationForEdit(id) {
       Utils.showNotification("Localização não encontrada", "error");
       return;
     }
+
+    Logger.info("Dados carregados do Firestore", {
+      titulo: location.titulo,
+      imagens: (location.imagens || []).length,
+      contato: location.contato,
+    });
 
     const form = document.getElementById("locationForm");
     if (form) {
@@ -113,26 +153,19 @@ async function loadLocationForEdit(id) {
     const removedListInput = document.getElementById("removedImages");
     if (removedListInput) removedListInput.value = "[]";
 
-    // Renderizar imagens existentes
-    const previewContainer = document.getElementById("imagePreview");
-    if (previewContainer) {
-      previewContainer.innerHTML = "";
-
-      if (location.imagens && location.imagens.length > 0) {
-        location.imagens.forEach((url, index) => {
-          const div = document.createElement("div");
-          div.className = "preview-item";
-          div.dataset.existingUrl = url;
-          div.innerHTML = `
-                        <img src="${url}" alt="Imagem ${index + 1}">
-                        <button type="button" class="remove-image" data-url="${url}" title="Remover imagem">
-                            <i class="fas fa-times"></i>
-                        </button>
-                    `;
-          previewContainer.appendChild(div);
-        });
+    // Renderizar imagens existentes (com fallback assíncrono)
+    const tryRender = (attempt = 0) => {
+      const preview = document.getElementById("imagePreview");
+      if (preview) {
+        renderExistingImages(location.imagens || []);
+      } else if (attempt < 5) {
+        // Elemento ainda não está no DOM: tenta de novo em 100ms
+        setTimeout(() => tryRender(attempt + 1), 100);
+      } else {
+        Logger.warn("#imagePreview não apareceu no DOM após 5 tentativas");
       }
-    }
+    };
+    tryRender();
 
     const title = document.getElementById("formTitle");
     if (title) {
