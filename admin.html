@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gerenciar Ações - Projeto PertenSer</title>
+
+    <!-- Font Awesome -->
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
+    />
+
+    <!-- Estilos Personalizados -->
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body class="scrollable-page">
+    <!-- Navbar -->
+    <nav class="navbar">
+      <div class="nav-container">
+        <a href="index.html" class="nav-brand">
+          <div class="brand-mark">
+            <img src="logo.png" alt="PertenSer" onerror="this.style.display='none'" />
+          </div>
+          <div class="brand-text">
+            <span class="brand-name">Perten<span>Ser</span></span>
+            <small class="brand-sub">Vozes, Identidades e Futuros</small>
+          </div>
+        </a>
+
+        <button class="nav-toggle" id="navToggle" aria-label="Abrir menu">
+          <i class="fas fa-bars"></i>
+        </button>
+
+        <ul class="nav-menu" id="navMenu">
+          <li>
+            <a href="index.html"><i class="fas fa-map"></i> Mapa</a>
+          </li>
+          <li>
+            <a href="admin.html" class="active"><i class="fas fa-list"></i> Ações</a>
+          </li>
+          <li>
+            <a href="configuracao.html"><i class="fas fa-cog"></i> Configurações</a>
+          </li>
+        </ul>
+      </div>
+    </nav>
+
+    <!-- BANNER -->
+    <div class="banner-container">
+      <img src="assets/banner.png" alt="Banner Projeto PertenSer" />
+    </div>
+
+    <!-- Container Principal -->
+    <div class="admin-container">
+      <div class="admin-card">
+        <div class="admin-header">
+          <div>
+            <h2><i class="fas fa-list"></i> Todas as Ações Cadastradas</h2>
+            <p class="admin-subtitle">
+              Visualize, edite e exclua ações inclusivas. Edição, exclusão individual
+              e exclusão em grupo exigem senha de administrador.
+            </p>
+          </div>
+          <div class="admin-header-actions">
+            <button id="selectAllBtn" class="btn btn-secondary" type="button">
+              <i class="fas fa-check-square"></i> Selecionar todas
+            </button>
+            <button id="deleteSelectedBtn" class="btn btn-danger" type="button" disabled>
+              <i class="fas fa-trash"></i> Excluir selecionadas (<span id="selectedCount">0</span>)
+            </button>
+          </div>
+        </div>
+
+        <div class="admin-search">
+          <input
+            type="text"
+            id="adminSearch"
+            placeholder="🔍 Buscar por nome, endereço ou categoria..."
+          />
+        </div>
+
+        <!-- Loading -->
+        <div class="loading-container" id="adminLoading">
+          <div class="spinner"></div>
+          <p>Carregando ações...</p>
+        </div>
+
+        <!-- Lista -->
+        <div id="adminList" class="admin-list" style="display: none;"></div>
+
+        <!-- Estado vazio -->
+        <div id="adminEmpty" class="empty-state" style="display: none;">
+          <i class="fas fa-inbox"></i>
+          <p>Nenhuma ação cadastrada ainda.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- RODAPÉ -->
+    <footer class="site-footer">
+      <div class="footer-img-container">
+        <img src="assets/rodape.png" alt="Rodapé com informações do projeto" />
+      </div>
+    </footer>
+
+    <!-- Scripts -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-storage-compat.js"></script>
+
+    <script src="js/config.js"></script>
+    <script src="js/logger.js"></script>
+    <script src="js/utils.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/admin.js"></script>
+  </body>
+</html>
