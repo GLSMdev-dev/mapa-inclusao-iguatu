@@ -1,6 +1,6 @@
 /**
  * Cadastro - Mapa da Inclusão
- * Versão: 1.0.0
+ * Versão: 1.2.0 - Correções: bloqueio de duplo-clique + limpeza de estado no salvamento
  */
 
 document.addEventListener("DOMContentLoaded", async () => {
@@ -364,6 +364,12 @@ async function handleSubmit(e) {
   e.preventDefault();
   Logger.info("Submetendo formulário...");
 
+  // CORREÇÃO: impede duplo envio
+  if (handleSubmit._inFlight) {
+    Logger.warn("Envio já em andamento, ignorando clique duplicado");
+    return;
+  }
+
   try {
     // Validar campos obrigatórios
     const form = e.target;
@@ -405,11 +411,11 @@ async function handleSubmit(e) {
       latitude: lat,
       longitude: lng,
       contato: {
-        telefone: document.getElementById("telefone").value.trim(), // CORRIGIDO
-        email: document.getElementById("email").value.trim(),       // CORRIGIDO
-        site: document.getElementById("site").value.trim(),         // CORRIGIDO
+        telefone: document.getElementById("telefone").value.trim(),
+        email: document.getElementById("email").value.trim(),
+        site: document.getElementById("site").value.trim(),
       },
-      horario_funcionamento: document.getElementById("horario").value.trim(), // CORRIGIDO
+      horario_funcionamento: document.getElementById("horario").value.trim(),
       publico_alvo: document.getElementById("publicoAlvo").value.trim(),
       profissionais: document.getElementById("profissionais").value.trim(),
     };
@@ -421,6 +427,7 @@ async function handleSubmit(e) {
     // Mostrar loading
     const submitBtn = document.getElementById("submitBtn");
     const originalText = submitBtn.innerHTML;
+    handleSubmit._inFlight = true;
     submitBtn.disabled = true;
     submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando...';
 
@@ -466,6 +473,11 @@ async function handleSubmit(e) {
 
     Logger.info("Localização salva com sucesso", result);
 
+    // CORREÇÃO: limpar estado antes do redirect
+    window.uploadFiles = [];
+    const preview = document.getElementById("imagePreview");
+    if (preview) preview.innerHTML = "";
+
     // Redirecionar
     setTimeout(() => {
       window.location.href = `detalhes.html?id=${result.id}`;
@@ -476,8 +488,12 @@ async function handleSubmit(e) {
 
     // Restaurar botão
     const submitBtn = document.getElementById("submitBtn");
-    submitBtn.disabled = false;
-    submitBtn.innerHTML = '<i class="fas fa-save"></i> Salvar';
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = '<i class="fas fa-save"></i> Salvar';
+    }
+  } finally {
+    handleSubmit._inFlight = false;
   }
 }
 
