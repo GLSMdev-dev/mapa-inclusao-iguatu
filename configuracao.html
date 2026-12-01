@@ -5,17 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Configurações - Mapa da Inclusão</title>
 
-    <!-- Font Awesome -->
     <link
       rel="stylesheet"
       href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
     />
 
-    <!-- Estilos Personalizados -->
     <link rel="stylesheet" href="css/style.css" />
   </head>
   <body class="scrollable-page">
-    <!-- Navbar -->
     <nav class="navbar">
       <div class="nav-container">
         <div class="nav-brand">
@@ -31,30 +28,26 @@
             <a href="index.html"><i class="fas fa-map"></i> Mapa</a>
           </li>
           <li>
-            <a href="cadastro.html"
-              ><i class="fas fa-plus-circle"></i> Cadastrar</a
-            >
+            <a href="admin.html"><i class="fas fa-list"></i> Ações</a>
           </li>
           <li>
-            <a href="configuracao.html" class="active"
-              ><i class="fas fa-cog"></i> Configurações</a
-            >
+            <a href="cadastro.html"><i class="fas fa-plus-circle"></i> Cadastrar</a>
+          </li>
+          <li>
+            <a href="configuracao.html" class="active"><i class="fas fa-cog"></i> Configurações</a>
           </li>
         </ul>
       </div>
     </nav>
 
-    <!-- BANNER -->
     <div class="banner-container">
       <img src="assets/banner.png" alt="Banner Projeto PertenSer" />
     </div>
 
-    <!-- Container Principal -->
     <div class="config-container">
       <div class="config-card">
         <h2><i class="fas fa-cogs"></i> Configurações do Sistema</h2>
 
-        <!-- Status do Firebase -->
         <div class="config-section">
           <h3><i class="fas fa-database"></i> Status do Firebase</h3>
           <div class="status-item">
@@ -71,7 +64,6 @@
           </div>
         </div>
 
-        <!-- Estatísticas do Sistema -->
         <div class="config-section">
           <h3><i class="fas fa-chart-pie"></i> Estatísticas do Sistema</h3>
           <div class="stats-grid">
@@ -99,15 +91,11 @@
           </div>
         </div>
 
-        <!-- Categorias -->
         <div class="config-section">
           <h3><i class="fas fa-tags"></i> Categorias do Projeto PertenSer</h3>
-          <div class="categories-list" id="categoriesList">
-            <!-- Categorias serão carregadas dinamicamente -->
-          </div>
+          <div class="categories-list" id="categoriesList"></div>
         </div>
 
-        <!-- Exportar Dados -->
         <div class="config-section">
           <h3><i class="fas fa-file-export"></i> Exportar Dados</h3>
           <button id="exportCSV" class="btn btn-success">
@@ -118,7 +106,6 @@
           </button>
         </div>
 
-        <!-- Ações do Sistema -->
         <div class="config-section">
           <h3><i class="fas fa-tools"></i> Ações do Sistema</h3>
           <button id="clearCache" class="btn btn-warning">
@@ -129,7 +116,6 @@
           </button>
         </div>
 
-        <!-- Sobre -->
         <div class="config-section">
           <h3><i class="fas fa-info-circle"></i> Sobre o Sistema</h3>
           <div class="about-content">
@@ -142,14 +128,12 @@
       </div>
     </div>
 
-    <!-- RODAPÉ -->
     <footer class="site-footer">
-        <div class="footer-img-container">
-            <img src="assets/rodape.png" alt="Rodapé com informações do projeto" />
-        </div>
+      <div class="footer-img-container">
+        <img src="assets/rodape.png" alt="Rodapé com informações do projeto" />
+      </div>
     </footer>
 
-    <!-- Scripts -->
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
