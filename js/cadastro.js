@@ -1,12 +1,15 @@
 /**
- * Cadastro - Mapa da Inclusão
- * Versão: 1.3.0
- * - Bloqueio de duplo-clique no salvamento
- * - Verificação de título duplicado antes de salvar (exceto o próprio em edição)
+ * Cadastro / Edição - Mapa da Inclusão
+ * Versão: 1.5.0
+ * - Edição permite adicionar/remover qualquer campo, incluindo imagens
+ * - Separação correta: existentes mantidas | existentes removidas | novas
+ * - Remoção no Storage só ocorre após o update do Firestore ter sucesso
+ * - Bloqueio de duplo-clique
+ * - Verificação de título duplicado antes de salvar
  */
 
 document.addEventListener("DOMContentLoaded", async () => {
-  Logger.info("Iniciando formulário de cadastro...");
+  Logger.info("Iniciando formulário de cadastro/edição...");
 
   try {
     if (!window.FIREBASE_CONFIG) {
@@ -25,6 +28,10 @@ document.addEventListener("DOMContentLoaded", async () => {
       center: [-6.3616, -39.2925],
       zoom: 14,
     });
+
+    // Estado de imagens da edição
+    window.uploadFiles = []; // File[] novas
+    window.removedImageUrls = []; // string[] URLs a excluir do Storage após save
 
     const urlParams = Utils.getURLParams();
     if (urlParams.id) {
@@ -86,16 +93,25 @@ async function loadLocationForEdit(id) {
         location.horario_funcionamento || "";
     }
 
-    if (location.imagens && location.imagens.length > 0) {
-      const previewContainer = document.getElementById("imagePreview");
-      if (previewContainer) {
-        previewContainer.innerHTML = "";
+    // Reset estado de imagens
+    window.uploadFiles = [];
+    window.removedImageUrls = [];
+    const removedListInput = document.getElementById("removedImages");
+    if (removedListInput) removedListInput.value = "[]";
+
+    // Renderizar imagens existentes
+    const previewContainer = document.getElementById("imagePreview");
+    if (previewContainer) {
+      previewContainer.innerHTML = "";
+
+      if (location.imagens && location.imagens.length > 0) {
         location.imagens.forEach((url, index) => {
           const div = document.createElement("div");
           div.className = "preview-item";
+          div.dataset.existingUrl = url;
           div.innerHTML = `
                         <img src="${url}" alt="Imagem ${index + 1}">
-                        <button type="button" class="remove-image" data-url="${url}">
+                        <button type="button" class="remove-image" data-url="${url}" title="Remover imagem">
                             <i class="fas fa-times"></i>
                         </button>
                     `;
@@ -156,28 +172,34 @@ function setupFormEvents() {
 
   setupImageUpload();
 
+  // Remoção de imagem (existente OU nova) — delegação de eventos
   document.addEventListener("click", (e) => {
-    if (e.target.closest(".remove-image")) {
-      const btn = e.target.closest(".remove-image");
-      const url = btn.dataset.url;
-      if (url) {
-        btn.closest(".preview-item").remove();
+    if (!e.target.closest(".remove-image")) return;
 
-        const removedList =
-          document.getElementById("removedImages") ||
-          (() => {
-            const input = document.createElement("input");
-            input.type = "hidden";
-            input.id = "removedImages";
-            input.name = "removedImages";
-            document.getElementById("locationForm").appendChild(input);
-            return input;
-          })();
+    const btn = e.target.closest(".remove-image");
+    const previewItem = btn.closest(".preview-item");
+    if (!previewItem) return;
 
-        const current = JSON.parse(removedList.value || "[]");
-        current.push(url);
-        removedList.value = JSON.stringify(current);
+    const existingUrl = btn.dataset.url;
+    const newFileName = btn.dataset.file;
+
+    if (existingUrl) {
+      // Imagem existente: marca para exclusão após salvar
+      if (!window.removedImageUrls) window.removedImageUrls = [];
+      if (!window.removedImageUrls.includes(existingUrl)) {
+        window.removedImageUrls.push(existingUrl);
       }
+      previewItem.remove();
+      Logger.info(`Imagem existente marcada para remoção: ${existingUrl}`);
+    } else if (newFileName) {
+      // Imagem nova: remove do buffer de upload
+      if (window.uploadFiles) {
+        window.uploadFiles = window.uploadFiles.filter(
+          (f) => f.name !== newFileName,
+        );
+      }
+      previewItem.remove();
+      Logger.info(`Imagem nova removida do buffer: ${newFileName}`);
     }
   });
 
@@ -245,6 +267,8 @@ function handleFiles(files) {
   const previewContainer = document.getElementById("imagePreview");
   if (!previewContainer) return;
 
+  if (!window.uploadFiles) window.uploadFiles = [];
+
   const currentCount = previewContainer.querySelectorAll(".preview-item").length;
   const maxFiles = 5;
   const remaining = maxFiles - currentCount;
@@ -273,6 +297,12 @@ function handleFiles(files) {
       continue;
     }
 
+    // Evita duplicar o mesmo arquivo no buffer
+    if (window.uploadFiles.some((f) => f.name === file.name && f.size === file.size)) {
+      Utils.showNotification(`${file.name}: já adicionado`, "warning");
+      continue;
+    }
+
     validFiles.push(file);
     addedCount++;
   }
@@ -287,9 +317,10 @@ function handleFiles(files) {
     reader.onload = (e) => {
       const div = document.createElement("div");
       div.className = "preview-item";
+      div.dataset.newFile = file.name;
       div.innerHTML = `
                 <img src="${e.target.result}" alt="${file.name}">
-                <button type="button" class="remove-image" data-file="${file.name}">
+                <button type="button" class="remove-image" data-file="${file.name}" title="Remover imagem">
                     <i class="fas fa-times"></i>
                 </button>
             `;
@@ -298,31 +329,10 @@ function handleFiles(files) {
     reader.readAsDataURL(file);
   });
 
-  const fileList =
-    document.getElementById("fileList") ||
-    (() => {
-      const input = document.createElement("input");
-      input.type = "hidden";
-      input.id = "fileList";
-      input.name = "fileList";
-      document.getElementById("locationForm").appendChild(input);
-      return input;
-    })();
-
-  const currentFiles = JSON.parse(fileList.value || "[]");
-  validFiles.forEach((file) => {
-    currentFiles.push({
-      name: file.name,
-      size: file.size,
-      type: file.type,
-    });
-  });
-  fileList.value = JSON.stringify(currentFiles);
-
-  if (!window.uploadFiles) {
-    window.uploadFiles = [];
-  }
   window.uploadFiles.push(...validFiles);
+  Logger.info(
+    `${validFiles.length} imagem(ns) nova(s) adicionada(s). Buffer: ${window.uploadFiles.length}`,
+  );
 
   Utils.showNotification(
     `${validFiles.length} imagem(ns) adicionada(s)`,
@@ -409,39 +419,45 @@ async function handleSubmit(e) {
     submitBtn.disabled = true;
     submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando...';
 
-    let existingImages = [];
-
-    if (isEdit) {
-      const previewItems = document.querySelectorAll(
-        "#imagePreview .preview-item",
-      );
-      previewItems.forEach((item) => {
-        const img = item.querySelector("img");
-        if (img && img.src) {
-          existingImages.push(img.src);
+    // ===== Montar listas finais de imagens =====
+    const previewContainer = document.getElementById("imagePreview");
+    const existingImages = []; // URLs http(s) mantidas
+    if (previewContainer) {
+      previewContainer.querySelectorAll(".preview-item").forEach((item) => {
+        const url = item.dataset.existingUrl;
+        if (url && /^https?:\/\//i.test(url)) {
+          existingImages.push(url);
         }
       });
-
-      const removedList = document.getElementById("removedImages");
-      if (removedList) {
-        const removed = JSON.parse(removedList.value || "[]");
-        for (const url of removed) {
-          try {
-            await API.deleteImage(url);
-            Logger.info(`Imagem removida: ${url}`);
-          } catch (err) {
-            Logger.warn(`Erro ao remover imagem ${url}`, err);
-          }
-        }
-      }
     }
+    const filesToUpload = window.uploadFiles || [];
 
+    Logger.info("Imagens no save:", {
+      existentesMantidas: existingImages.length,
+      novasParaUpload: filesToUpload.length,
+      existentesParaRemover: (window.removedImageUrls || []).length,
+    });
+
+    // 1) Salvar/atualizar Firestore + subir novas imagens
     const result = await API.saveLocation(
       locationData,
       locationId,
-      window.uploadFiles || [],
+      filesToUpload,
       existingImages,
     );
+
+    // 2) Só depois de persistir com sucesso, remover do Storage as imagens descartadas
+    if (isEdit && window.removedImageUrls && window.removedImageUrls.length > 0) {
+      for (const url of window.removedImageUrls) {
+        try {
+          await API.deleteImage(url);
+          Logger.info(`Imagem removida do Storage: ${url}`);
+        } catch (err) {
+          Logger.warn(`Erro ao remover imagem do Storage: ${url}`, err);
+        }
+      }
+      window.removedImageUrls = [];
+    }
 
     if (isEdit) {
       Utils.showNotification("Localização atualizada com sucesso!", "success");
@@ -451,9 +467,9 @@ async function handleSubmit(e) {
 
     Logger.info("Localização salva com sucesso", result);
 
+    // Limpeza
     window.uploadFiles = [];
-    const preview = document.getElementById("imagePreview");
-    if (preview) preview.innerHTML = "";
+    if (previewContainer) previewContainer.innerHTML = "";
 
     setTimeout(() => {
       window.location.href = `detalhes.html?id=${result.id}`;
