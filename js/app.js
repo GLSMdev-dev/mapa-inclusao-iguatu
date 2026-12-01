@@ -1,6 +1,9 @@
 /**
  * Aplicação Principal - Projeto PertenSer
- * Versão: 1.2.0 - Correções: bloqueio de duplo-clique + limpeza de estado no salvamento
+ * Versão: 1.3.0
+ * - Bloqueio de duplo-clique no salvamento
+ * - Limpeza de estado após sucesso
+ * - Verificação de título duplicado antes de cadastrar
  */
 
 const APP_STATE = {
@@ -9,8 +12,8 @@ const APP_STATE = {
   pendingLocation: null,
 };
 
-// Placeholder SVG (fallback para imagens quebradas)
-const PLACEHOLDER_IMG = "data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='300'%3E%3Crect fill='%230d2b45' width='400' height='300'/%3E%3Ctext fill='%23F4C542' font-family='Arial' font-size='24' x='50%25' y='50%25' text-anchor='middle' dominant-baseline='middle'%3ESem Imagem%3C/text%3E%3C/svg%3E";
+const PLACEHOLDER_IMG =
+  "data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='300'%3E%3Crect fill='%230d2b45' width='400' height='300'/%3E%3Ctext fill='%23F4C542' font-family='Arial' font-size='24' x='50%25' y='50%25' text-anchor='middle' dominant-baseline='middle'%3ESem Imagem%3C/text%3E%3C/svg%3E";
 
 // ===== INICIALIZAÇÃO =====
 document.addEventListener("DOMContentLoaded", async () => {
@@ -230,12 +233,8 @@ function startAddLocationMode() {
   APP_STATE.isAddingLocation = true;
   const hint = document.getElementById("pickLocationHint");
   const cancelBtn = document.getElementById("cancelAddMode");
-  if (hint) {
-    hint.classList.add("active");
-  }
-  if (cancelBtn) {
-    cancelBtn.classList.remove("hidden");
-  }
+  if (hint) hint.classList.add("active");
+  if (cancelBtn) cancelBtn.classList.remove("hidden");
   Utils.showNotification("Clique no mapa para marcar o local da ação", "info");
 }
 
@@ -243,12 +242,8 @@ function exitAddLocationMode() {
   APP_STATE.isAddingLocation = false;
   const hint = document.getElementById("pickLocationHint");
   const cancelBtn = document.getElementById("cancelAddMode");
-  if (hint) {
-    hint.classList.remove("active");
-  }
-  if (cancelBtn) {
-    cancelBtn.classList.add("hidden");
-  }
+  if (hint) hint.classList.remove("active");
+  if (cancelBtn) cancelBtn.classList.add("hidden");
 }
 
 function openModal(defaults = {}) {
@@ -263,7 +258,10 @@ function openModal(defaults = {}) {
   };
 
   if (resolvedDefaults.lat !== undefined && resolvedDefaults.lng !== undefined) {
-    APP_STATE.pendingLocation = { lat: resolvedDefaults.lat, lng: resolvedDefaults.lng };
+    APP_STATE.pendingLocation = {
+      lat: resolvedDefaults.lat,
+      lng: resolvedDefaults.lng,
+    };
   }
 
   resetModalForm(resolvedDefaults);
@@ -299,10 +297,12 @@ function openDetailsModal(location) {
   if (content) {
     const category = MapaApp.categories.find((c) => c.id === location.categoria);
     const categoryName = category ? category.nome : location.categoria;
-    const categoryColor = location.cor_pin || (category ? category.cor : "#3498db");
-    const imageHtml = location.imagens && location.imagens.length > 0
-      ? `<img src="${location.imagens[0]}" alt="${Utils.sanitizeHTML(location.titulo || "Imagem")}" class="details-modal-image" onerror="this.onerror=null;this.src='${PLACEHOLDER_IMG}'">`
-      : "";
+    const categoryColor =
+      location.cor_pin || (category ? category.cor : "#3498db");
+    const imageHtml =
+      location.imagens && location.imagens.length > 0
+        ? `<img src="${location.imagens[0]}" alt="${Utils.sanitizeHTML(location.titulo || "Imagem")}" class="details-modal-image" onerror="this.onerror=null;this.src='${PLACEHOLDER_IMG}'">`
+        : "";
 
     content.innerHTML = `
       <div class="details-modal-badge" style="background-color:${categoryColor}">${category ? category.icone : "📍"} ${Utils.sanitizeHTML(categoryName)}</div>
@@ -320,7 +320,10 @@ function openDetailsModal(location) {
     if (location.imagens && location.imagens.length > 1) {
       images.innerHTML = location.imagens
         .slice(1)
-        .map((imageUrl) => `<img src="${imageUrl}" alt="Foto da ação" class="details-modal-thumb" onerror="this.onerror=null;this.src='${PLACEHOLDER_IMG}'">`)
+        .map(
+          (imageUrl) =>
+            `<img src="${imageUrl}" alt="Foto da ação" class="details-modal-thumb" onerror="this.onerror=null;this.src='${PLACEHOLDER_IMG}'">`,
+        )
         .join("");
     } else {
       images.innerHTML = "";
@@ -404,24 +407,16 @@ function handleFiles(files) {
   });
 
   APP_STATE.uploadFiles.push(...validFiles);
-  Utils.showNotification(`${validFiles.length} imagem(ns) adicionada(s)`, "success");
-}
-
-function attachPreviewRemoveHandler() {
-  document.querySelectorAll("#imagePreviewModal .remove-image").forEach((button) => {
-    button.addEventListener("click", () => {
-      const fileName = button.dataset.file;
-      APP_STATE.uploadFiles = APP_STATE.uploadFiles.filter((file) => file.name !== fileName);
-      button.closest(".preview-item").remove();
-    });
-  });
+  Utils.showNotification(
+    `${validFiles.length} imagem(ns) adicionada(s)`,
+    "success",
+  );
 }
 
 async function handleSubmit(event) {
   event.preventDefault();
   Logger.info("Submetendo ação inclusiva...");
 
-  // CORREÇÃO: impede duplo envio por clique duplo ou Enter repetido
   if (handleSubmit._inFlight) {
     Logger.warn("Envio já em andamento, ignorando clique duplicado");
     return;
@@ -442,7 +437,9 @@ async function handleSubmit(event) {
 
   const lat = parseFloat(document.getElementById("latitude").value);
   const lng = parseFloat(document.getElementById("longitude").value);
-  const resolvedLocation = APP_STATE.pendingLocation || (Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null);
+  const resolvedLocation =
+    APP_STATE.pendingLocation ||
+    (Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null);
 
   if (!resolvedLocation) {
     Utils.showNotification("Marque o local no mapa antes de salvar", "warning");
@@ -450,7 +447,10 @@ async function handleSubmit(event) {
   }
 
   if (!isValid) {
-    Utils.showNotification("Preencha os campos obrigatórios antes de salvar", "warning");
+    Utils.showNotification(
+      "Preencha os campos obrigatórios antes de salvar",
+      "warning",
+    );
     return;
   }
 
@@ -480,6 +480,17 @@ async function handleSubmit(event) {
       horario_funcionamento: "",
     };
 
+    // Bloqueia título duplicado
+    const existente = await API.findByTitle(locationData.titulo);
+    if (existente) {
+      Utils.showNotification(
+        `Já existe uma ação chamada "${existente.titulo}". Escolha outro nome.`,
+        "error",
+        5000,
+      );
+      return;
+    }
+
     const result = await API.saveLocation(
       locationData,
       null,
@@ -489,7 +500,6 @@ async function handleSubmit(event) {
 
     Utils.showNotification("Ação inclusiva cadastrada com sucesso", "success");
 
-    // CORREÇÃO: limpar estado ANTES de fechar, para não vazar para o próximo cadastro
     form.reset();
     APP_STATE.uploadFiles = [];
     APP_STATE.pendingLocation = null;
@@ -501,7 +511,6 @@ async function handleSubmit(event) {
     MapaApp.centerOn(resolvedLocation.lat, resolvedLocation.lng, 15);
     Logger.info("Ação cadastrada", result);
   } catch (error) {
-    // CORREÇÃO: só chega aqui se NADA foi salvo (create/update principal falhou).
     Logger.error("Erro ao cadastrar ação", error);
     Utils.showNotification("Erro ao salvar a ação. Tente novamente.", "error");
   } finally {
@@ -568,10 +577,12 @@ function updateLocationsList(locations) {
   locations.forEach((location) => {
     const category = MapaApp.categories.find((c) => c.id === location.categoria);
     const categoryName = category ? category.nome : location.categoria;
-    const categoryColor = location.cor_pin || (category ? category.cor : "#3498db");
-    const imageUrl = location.imagens && location.imagens.length > 0 
-      ? location.imagens[0] 
-      : PLACEHOLDER_IMG;
+    const categoryColor =
+      location.cor_pin || (category ? category.cor : "#3498db");
+    const imageUrl =
+      location.imagens && location.imagens.length > 0
+        ? location.imagens[0]
+        : PLACEHOLDER_IMG;
 
     html += `
       <div class="location-card" onclick="window.location.href='detalhes.html?id=${location.id}'">
@@ -639,68 +650,62 @@ window.closeDetailsModal = closeDetailsModal;
 window.updatePinColorSelection = updatePinColorSelection;
 
 // ===== CORREÇÃO DO BOTÃO SANDUÍCHE =====
-// Garante que o botão funcione mesmo se o app.js for recarregado
-document.addEventListener("DOMContentLoaded", function() {
-    var navToggle = document.getElementById("navToggle");
-    var navMenu = document.getElementById("navMenu");
+document.addEventListener("DOMContentLoaded", function () {
+  var navToggle = document.getElementById("navToggle");
+  var navMenu = document.getElementById("navMenu");
 
-    if (!navToggle || !navMenu) {
-        return;
+  if (!navToggle || !navMenu) {
+    return;
+  }
+
+  var newToggle = navToggle.cloneNode(true);
+  navToggle.parentNode.replaceChild(newToggle, navToggle);
+  navToggle = newToggle;
+
+  navToggle.addEventListener("click", function (e) {
+    e.stopPropagation();
+    navMenu.classList.toggle("active");
+
+    var icon = navToggle.querySelector("i");
+    if (icon) {
+      if (navMenu.classList.contains("active")) {
+        icon.className = "fas fa-times";
+      } else {
+        icon.className = "fas fa-bars";
+      }
     }
+  });
 
-    // Remove eventos anteriores (se houver)
-    var newToggle = navToggle.cloneNode(true);
-    navToggle.parentNode.replaceChild(newToggle, navToggle);
-    navToggle = newToggle;
+  var links = navMenu.querySelectorAll("a, button");
+  links.forEach(function (link) {
+    link.addEventListener("click", function () {
+      navMenu.classList.remove("active");
+      var icon = navToggle.querySelector("i");
+      if (icon) {
+        icon.className = "fas fa-bars";
+      }
+    });
+  });
 
-    // Adiciona o evento
-    navToggle.addEventListener("click", function(e) {
-        e.stopPropagation();
-        navMenu.classList.toggle("active");
-        
+  document.addEventListener("click", function (e) {
+    if (!navMenu.contains(e.target) && !navToggle.contains(e.target)) {
+      if (navMenu.classList.contains("active")) {
+        navMenu.classList.remove("active");
         var icon = navToggle.querySelector("i");
         if (icon) {
-            if (navMenu.classList.contains("active")) {
-                icon.className = "fas fa-times";
-            } else {
-                icon.className = "fas fa-bars";
-            }
+          icon.className = "fas fa-bars";
         }
-    });
+      }
+    }
+  });
 
-    // Fechar ao clicar em um link
-    var links = navMenu.querySelectorAll("a, button");
-    links.forEach(function(link) {
-        link.addEventListener("click", function() {
-            navMenu.classList.remove("active");
-            var icon = navToggle.querySelector("i");
-            if (icon) {
-                icon.className = "fas fa-bars";
-            }
-        });
-    });
-
-    // Fechar ao clicar fora
-    document.addEventListener("click", function(e) {
-        if (!navMenu.contains(e.target) && !navToggle.contains(e.target)) {
-            if (navMenu.classList.contains("active")) {
-                navMenu.classList.remove("active");
-                var icon = navToggle.querySelector("i");
-                if (icon) {
-                    icon.className = "fas fa-bars";
-                }
-            }
-        }
-    });
-
-    // Fechar ao redimensionar para desktop
-    window.addEventListener("resize", function() {
-        if (window.innerWidth > 768) {
-            navMenu.classList.remove("active");
-            var icon = navToggle.querySelector("i");
-            if (icon) {
-                icon.className = "fas fa-bars";
-            }
-        }
-    });
+  window.addEventListener("resize", function () {
+    if (window.innerWidth > 768) {
+      navMenu.classList.remove("active");
+      var icon = navToggle.querySelector("i");
+      if (icon) {
+        icon.className = "fas fa-bars";
+      }
+    }
+  });
 });
