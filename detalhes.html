@@ -5,23 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Detalhes - Mapa da Inclusão</title>
 
-    <!-- Leaflet CSS -->
     <link
       rel="stylesheet"
       href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
     />
-
-    <!-- Font Awesome -->
     <link
       rel="stylesheet"
       href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
     />
-
-    <!-- Estilos Personalizados -->
     <link rel="stylesheet" href="css/style.css" />
   </head>
- <body class="scrollable-page">
-    <!-- Navbar -->
+  <body class="scrollable-page">
     <nav class="navbar">
       <div class="nav-container">
         <div class="nav-brand">
@@ -37,37 +31,30 @@
             <a href="index.html"><i class="fas fa-map"></i> Mapa</a>
           </li>
           <li>
-            <a href="cadastro.html"
-              ><i class="fas fa-plus-circle"></i> Cadastrar</a
-            >
+            <a href="admin.html"><i class="fas fa-list"></i> Ações</a>
           </li>
           <li>
-            <a href="configuracao.html"
-              ><i class="fas fa-cog"></i> Configurações</a
-            >
+            <a href="cadastro.html"><i class="fas fa-plus-circle"></i> Cadastrar</a>
+          </li>
+          <li>
+            <a href="configuracao.html"><i class="fas fa-cog"></i> Configurações</a>
           </li>
         </ul>
       </div>
     </nav>
 
-    <!-- BANNER -->
     <div class="banner-container">
       <img src="assets/banner.png" alt="Banner Projeto PertenSer" />
     </div>
 
-    <!-- Container Principal -->
     <div class="details-container">
       <div class="details-card" id="detailsContent">
-        <!-- Loading -->
         <div class="loading-container" id="loadingContainer">
           <div class="spinner"></div>
           <p>Carregando detalhes...</p>
         </div>
 
-        <!-- Conteúdo será preenchido dinamicamente -->
         <div id="detailsContentInner" style="display: none">
-          
-          <!-- Cabeçalho com Botões -->
           <div class="details-header">
             <button onclick="history.back()" class="btn btn-secondary">
               <i class="fas fa-arrow-left"></i> Voltar
@@ -82,22 +69,18 @@
             </div>
           </div>
 
-          <!-- Título e Categoria -->
           <div class="details-title-section">
             <h1 id="detailTitulo"></h1>
             <span class="category-badge" id="detailCategoria"></span>
           </div>
 
-          <!-- Galeria de Imagens -->
           <div class="gallery-container" id="galleryContainer">
             <div class="gallery-main" id="galleryMain">
               <img id="mainImage" src="" alt="Imagem principal" />
             </div>
-            <div class="gallery-thumbnails" id="galleryThumbnails">
-            </div>
+            <div class="gallery-thumbnails" id="galleryThumbnails"></div>
           </div>
 
-          <!-- Informações Detalhadas -->
           <div class="details-info-grid">
             <div class="info-item">
               <i class="fas fa-map-pin"></i>
@@ -157,30 +140,25 @@
             </div>
           </div>
 
-          <!-- Descrição -->
           <div class="details-description">
             <h3><i class="fas fa-align-left"></i> Descrição</h3>
             <p id="detailDescricao"></p>
           </div>
 
-          <!-- Mapa -->
           <div class="details-map">
             <h3><i class="fas fa-map"></i> Localização</h3>
             <div id="detailMap" class="detail-map-container"></div>
           </div>
-
         </div>
       </div>
     </div>
 
-    <!-- RODAPÉ -->
     <footer class="site-footer">
-        <div class="footer-img-container">
-            <img src="assets/rodape.png" alt="Rodapé com informações do projeto" />
-        </div>
+      <div class="footer-img-container">
+        <img src="assets/rodape.png" alt="Rodapé com informações do projeto" />
+      </div>
     </footer>
 
-    <!-- Scripts -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
