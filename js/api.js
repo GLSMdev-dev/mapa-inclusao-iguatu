@@ -1,711 +1,622 @@
 /**
- * Aplicação Principal - Projeto PertenSer
+ * API Firebase - Mapa da Inclusão
  * Versão: 1.3.0
- * - Bloqueio de duplo-clique no salvamento
- * - Limpeza de estado após sucesso
- * - Verificação de título duplicado antes de cadastrar
+ * - Correção: autenticação antes do upload + não propaga erro de upload (evita duplicata)
+ * - Novo: findByTitle para bloquear nomes duplicados
+ *
+ * Gerencia comunicação com Firestore e Storage
  */
 
-const APP_STATE = {
-  isAddingLocation: false,
-  uploadFiles: [],
-  pendingLocation: null,
-};
+class FirebaseAPI {
+  constructor() {
+    this.db = null;
+    this.storage = null;
+    this.auth = null;
+    this.user = null;
+    this.collection = "localizacoes";
+    this.categoriesCollection = "categorias";
+    this.initialized = false;
+    this._authPromise = null;
+  }
 
-const PLACEHOLDER_IMG =
-  "data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='300'%3E%3Crect fill='%230d2b45' width='400' height='300'/%3E%3Ctext fill='%23F4C542' font-family='Arial' font-size='24' x='50%25' y='50%25' text-anchor='middle' dominant-baseline='middle'%3ESem Imagem%3C/text%3E%3C/svg%3E";
+  init(firebaseConfig) {
+    try {
+      Logger.info("Inicializando Firebase...");
 
-// ===== INICIALIZAÇÃO =====
-document.addEventListener("DOMContentLoaded", async () => {
-  Logger.info("Iniciando aplicação...");
+      firebase.initializeApp(firebaseConfig);
 
-  try {
-    if (!window.FIREBASE_CONFIG) {
-      throw new Error("Firebase não configurado");
+      this.db = firebase.firestore();
+      this.db.settings({
+        cacheSizeBytes: firebase.firestore.CACHE_SIZE_UNLIMITED,
+      });
+
+      this.db
+        .enablePersistence()
+        .then(() => {
+          Logger.info("Persistência offline habilitada");
+        })
+        .catch((err) => {
+          Logger.warn("Persistência offline não disponível", err);
+        });
+
+      this.storage = firebase.storage();
+
+      this.auth = firebase.auth();
+      this.auth
+        .setPersistence(firebase.auth.Auth.Persistence.LOCAL)
+        .catch((err) => {
+          Logger.warn("Não foi possível definir persistência de autenticação", err);
+        });
+
+      this.initialized = true;
+      Logger.info("Firebase inicializado com sucesso");
+      return true;
+    } catch (error) {
+      Logger.error("Erro ao inicializar Firebase", error);
+      throw error;
+    }
+  }
+
+  checkInitialized() {
+    if (!this.initialized) {
+      throw new Error("Firebase não inicializado");
+    }
+  }
+
+  /**
+   * Garante autenticação anônima, aguardando a Promise.
+   * Retorna apenas após o usuário estar autenticado.
+   */
+  async ensureAuthenticated() {
+    if (!this.auth) {
+      return null;
     }
 
-    API.init(window.FIREBASE_CONFIG);
-
-    const categories = await API.createDefaultCategories();
-    MapaApp.setCategories(categories);
-    populateCategoryFilter(categories);
-
-    const mapElement = document.getElementById("map");
-    MapaApp.init(mapElement);
-
-    setupEvents();
-
-    if (window.location.hash === "#cadastrar") {
-      openModal();
+    if (this.user) {
+      return this.user;
     }
 
-    await loadData();
+    if (this._authPromise) {
+      return this._authPromise;
+    }
 
-    Logger.info("Aplicação iniciada com sucesso");
-  } catch (error) {
-    Logger.error("Erro ao iniciar aplicação", error);
-    Utils.showNotification(
-      "Erro ao carregar o sistema. Tente recarregar a página.",
-      "error",
-      5000,
-    );
-  }
-});
+    this._authPromise = this.auth
+      .signInAnonymously()
+      .then((result) => {
+        this.user = result.user;
+        Logger.info("Autenticação anônima do Firebase ativada");
+        return this.user;
+      })
+      .catch((error) => {
+        Logger.warn("Não foi possível autenticar anonimamente no Firebase", error);
+        return null;
+      })
+      .finally(() => {
+        this._authPromise = null;
+      });
 
-// ===== EVENTOS =====
-function setupEvents() {
-  const navToggle = document.getElementById("navToggle");
-  const navMenu = document.getElementById("navMenu");
-
-  if (navToggle && navMenu) {
-    navToggle.addEventListener("click", () => {
-      navMenu.classList.toggle("active");
-    });
+    return this._authPromise;
   }
 
-  const categoryFilter = document.getElementById("categoryFilter");
-  if (categoryFilter) {
-    categoryFilter.addEventListener("change", async () => {
-      Logger.info("Filtro alterado:", categoryFilter.value);
-      await loadData(categoryFilter.value);
-    });
+  // ===== CRUD =====
+
+  async create(locationData) {
+    this.checkInitialized();
+    await this.ensureAuthenticated();
+    Logger.info("Criando nova localização", locationData);
+
+    try {
+      const data = {
+        ...locationData,
+        imagens: locationData.imagens || [],
+        data_criacao: firebase.firestore.FieldValue.serverTimestamp(),
+        data_atualizacao: firebase.firestore.FieldValue.serverTimestamp(),
+        status: "ativo",
+        visualizacoes: 0,
+      };
+
+      const docRef = await this.db.collection(this.collection).add(data);
+      const docId = docRef.id;
+
+      Logger.info(`Localização criada com ID: ${docId}`);
+
+      await docRef.update({ id: docId });
+
+      return {
+        ...data,
+        id: docId,
+      };
+    } catch (error) {
+      Logger.error("Erro ao criar localização", error);
+      throw error;
+    }
   }
 
-  const searchInput = document.getElementById("searchInput");
-  const searchBtn = document.getElementById("searchBtn");
+  /**
+   * Salva uma localização e, se houver arquivos, envia imagens para o Storage.
+   * Se o documento já foi criado/atualizado, falhas no upload NÃO propagam como
+   * erro (evita duplicação por reenvio).
+   */
+  async saveLocation(
+    locationData,
+    existingId = null,
+    files = [],
+    existingImages = [],
+  ) {
+    this.checkInitialized();
 
-  if (searchInput && searchBtn) {
-    const doSearch = async () => {
-      const query = searchInput.value.trim();
-      await loadData(null, query);
+    await this.ensureAuthenticated();
+
+    const normalizedData = {
+      ...locationData,
+      imagens: (existingImages || []).filter(Boolean),
     };
 
-    searchBtn.addEventListener("click", doSearch);
-    searchInput.addEventListener("keyup", (e) => {
-      if (e.key === "Enter") {
-        doSearch();
-      }
-    });
-    searchInput.addEventListener("input", Utils.debounce(doSearch, 500));
-  }
-
-  const openModalBtn = document.getElementById("openRegisterModal");
-  if (openModalBtn) {
-    openModalBtn.addEventListener("click", () => startAddLocationMode());
-  }
-
-  const cancelAddBtn = document.getElementById("cancelAddMode");
-  if (cancelAddBtn) {
-    cancelAddBtn.addEventListener("click", () => {
-      exitAddLocationMode();
-      Utils.showNotification("Modo de cadastro cancelado", "info");
-    });
-  }
-
-  const modal = document.getElementById("registerModal");
-  const closeModalBtn = document.getElementById("closeRegisterModal");
-  const detailsModal = document.getElementById("detailsModal");
-  const closeDetailsBtn = document.getElementById("closeDetailsModal");
-
-  if (modal && closeModalBtn) {
-    closeModalBtn.addEventListener("click", closeModal);
-    modal.addEventListener("click", (event) => {
-      if (event.target === modal) {
-        closeModal();
-      }
-    });
-  }
-
-  if (detailsModal && closeDetailsBtn) {
-    closeDetailsBtn.addEventListener("click", closeDetailsModal);
-    detailsModal.addEventListener("click", (event) => {
-      if (event.target === detailsModal) {
-        closeDetailsModal();
-      }
-    });
-  }
-
-  const form = document.getElementById("locationFormModal");
-  if (form) {
-    form.addEventListener("submit", handleSubmit);
-  }
-
-  document.querySelectorAll(".color-swatch").forEach((swatch) => {
-    swatch.addEventListener("click", () => {
-      const color = swatch.dataset.color;
-      const colorInput = document.getElementById("pinColor");
-      if (colorInput) {
-        colorInput.value = color;
-      }
-      updatePinColorSelection(color);
-    });
-  });
-
-  const photoInput = document.getElementById("photoInput");
-  if (photoInput) {
-    photoInput.addEventListener("change", (event) => {
-      handleFiles(event.target.files);
-    });
-  }
-
-  const dropZone = document.getElementById("dropZoneModal");
-  if (dropZone) {
-    dropZone.addEventListener("click", () => photoInput.click());
-    dropZone.addEventListener("dragover", (event) => {
-      event.preventDefault();
-      dropZone.classList.add("drag-active");
-    });
-    dropZone.addEventListener("dragleave", () => {
-      dropZone.classList.remove("drag-active");
-    });
-    dropZone.addEventListener("drop", (event) => {
-      event.preventDefault();
-      dropZone.classList.remove("drag-active");
-      if (event.dataTransfer.files.length) {
-        handleFiles(event.dataTransfer.files);
-      }
-    });
-  }
-
-  const pickLocationHint = document.getElementById("pickLocationHint");
-  if (pickLocationHint) {
-    pickLocationHint.addEventListener("click", () => startAddLocationMode());
-  }
-
-  MapaApp.onMarkerClick = (location) => {
-    openDetailsModal(location);
-  };
-
-  MapaApp.onLocationClick = (latlng) => {
-    if (!APP_STATE.isAddingLocation) {
-      return;
-    }
-
-    const { lat, lng } = latlng;
-    APP_STATE.pendingLocation = { lat, lng };
-    document.getElementById("latitude").value = lat;
-    document.getElementById("longitude").value = lng;
-    document.getElementById("address").value = "Buscando endereço...";
-
-    Utils.reverseGeocode(lat, lng).then((address) => {
-      if (document.getElementById("address").value === "Buscando endereço...") {
-        document.getElementById("address").value = address;
-      }
-    });
-
-    MapaApp.addSelectMarker(lat, lng);
-    openModal({ lat, lng });
-    exitAddLocationMode();
-  };
-
-  window.addEventListener("hashchange", () => {
-    if (window.location.hash === "#cadastrar") {
-      openModal();
-    }
-  });
-}
-
-function populateCategoryFilter(categories) {
-  const categoryFilter = document.getElementById("categoryFilter");
-  if (!categoryFilter) return;
-
-  categoryFilter.innerHTML = '<option value="all">Todas as categorias</option>';
-  categories.forEach((category) => {
-    const option = document.createElement("option");
-    option.value = category.id;
-    option.textContent = `${category.icone} ${category.nome}`;
-    categoryFilter.appendChild(option);
-  });
-
-  const categorySelect = document.getElementById("actionCategory");
-  if (categorySelect) {
-    categorySelect.innerHTML = '<option value="">Selecione a categoria</option>';
-    categories.forEach((category) => {
-      const option = document.createElement("option");
-      option.value = category.id;
-      option.textContent = `${category.icone} ${category.nome}`;
-      categorySelect.appendChild(option);
-    });
-  }
-}
-
-function startAddLocationMode() {
-  APP_STATE.isAddingLocation = true;
-  const hint = document.getElementById("pickLocationHint");
-  const cancelBtn = document.getElementById("cancelAddMode");
-  if (hint) hint.classList.add("active");
-  if (cancelBtn) cancelBtn.classList.remove("hidden");
-  Utils.showNotification("Clique no mapa para marcar o local da ação", "info");
-}
-
-function exitAddLocationMode() {
-  APP_STATE.isAddingLocation = false;
-  const hint = document.getElementById("pickLocationHint");
-  const cancelBtn = document.getElementById("cancelAddMode");
-  if (hint) hint.classList.remove("active");
-  if (cancelBtn) cancelBtn.classList.add("hidden");
-}
-
-function openModal(defaults = {}) {
-  const modal = document.getElementById("registerModal");
-  const form = document.getElementById("locationFormModal");
-  if (!modal || !form) return;
-
-  const resolvedDefaults = {
-    ...defaults,
-    lat: defaults.lat ?? APP_STATE.pendingLocation?.lat,
-    lng: defaults.lng ?? APP_STATE.pendingLocation?.lng,
-  };
-
-  if (resolvedDefaults.lat !== undefined && resolvedDefaults.lng !== undefined) {
-    APP_STATE.pendingLocation = {
-      lat: resolvedDefaults.lat,
-      lng: resolvedDefaults.lng,
-    };
-  }
-
-  resetModalForm(resolvedDefaults);
-  modal.classList.add("open");
-  document.body.classList.add("modal-open");
-  window.location.hash = "cadastrar";
-}
-
-function closeModal() {
-  const modal = document.getElementById("registerModal");
-  if (!modal) return;
-  modal.classList.remove("open");
-  document.body.classList.remove("modal-open");
-  APP_STATE.pendingLocation = null;
-  exitAddLocationMode();
-  if (window.location.hash === "#cadastrar") {
-    history.replaceState(null, "", window.location.pathname);
-  }
-}
-
-function openDetailsModal(location) {
-  const modal = document.getElementById("detailsModal");
-  if (!modal) return;
-
-  const title = document.getElementById("detailsModalTitle");
-  const content = document.getElementById("detailsModalContent");
-  const images = document.getElementById("detailsModalImages");
-
-  if (title) {
-    title.textContent = location.titulo || "Ação inclusiva";
-  }
-
-  if (content) {
-    const category = MapaApp.categories.find((c) => c.id === location.categoria);
-    const categoryName = category ? category.nome : location.categoria;
-    const categoryColor =
-      location.cor_pin || (category ? category.cor : "#3498db");
-    const imageHtml =
-      location.imagens && location.imagens.length > 0
-        ? `<img src="${location.imagens[0]}" alt="${Utils.sanitizeHTML(location.titulo || "Imagem")}" class="details-modal-image" onerror="this.onerror=null;this.src='${PLACEHOLDER_IMG}'">`
-        : "";
-
-    content.innerHTML = `
-      <div class="details-modal-badge" style="background-color:${categoryColor}">${category ? category.icone : "📍"} ${Utils.sanitizeHTML(categoryName)}</div>
-      <p>${Utils.sanitizeHTML(location.descricao || "Sem descrição")}</p>
-      <div class="details-modal-meta">
-        <span><strong>Endereço:</strong> ${Utils.sanitizeHTML(location.endereco || "Não informado")}</span>
-        <span><strong>Público-alvo:</strong> ${Utils.sanitizeHTML(location.publico_alvo || "Não informado")}</span>
-        <span><strong>Profissionais:</strong> ${Utils.sanitizeHTML(location.profissionais || "Não informado")}</span>
-      </div>
-      ${imageHtml}
-    `;
-  }
-
-  if (images) {
-    if (location.imagens && location.imagens.length > 1) {
-      images.innerHTML = location.imagens
-        .slice(1)
-        .map(
-          (imageUrl) =>
-            `<img src="${imageUrl}" alt="Foto da ação" class="details-modal-thumb" onerror="this.onerror=null;this.src='${PLACEHOLDER_IMG}'">`,
-        )
-        .join("");
-    } else {
-      images.innerHTML = "";
-    }
-  }
-
-  modal.classList.add("open");
-  document.body.classList.add("modal-open");
-}
-
-function closeDetailsModal() {
-  const modal = document.getElementById("detailsModal");
-  if (!modal) return;
-  modal.classList.remove("open");
-  document.body.classList.remove("modal-open");
-}
-
-function updatePinColorSelection(colorValue) {
-  document.querySelectorAll(".color-swatch").forEach((swatch) => {
-    swatch.classList.toggle("active", swatch.dataset.color === colorValue);
-  });
-}
-
-function resetModalForm(defaults = {}) {
-  const form = document.getElementById("locationFormModal");
-  if (!form) return;
-  form.reset();
-
-  const lat = defaults.lat ?? APP_STATE.pendingLocation?.lat ?? "";
-  const lng = defaults.lng ?? APP_STATE.pendingLocation?.lng ?? "";
-  document.getElementById("latitude").value = lat;
-  document.getElementById("longitude").value = lng;
-  document.getElementById("address").value = defaults.address || "";
-  const colorInput = document.getElementById("pinColor");
-  const colorValue = defaults.pinColor || "#e74c3c";
-  if (colorInput) {
-    colorInput.value = colorValue;
-  }
-  updatePinColorSelection(colorValue);
-  document.getElementById("imagePreviewModal").innerHTML = "";
-  APP_STATE.uploadFiles = [];
-  const fileList = document.getElementById("fileListModal");
-  if (fileList) fileList.value = "";
-}
-
-function handleFiles(files) {
-  const previewContainer = document.getElementById("imagePreviewModal");
-  if (!previewContainer) return;
-
-  const validFiles = Array.from(files).filter((file) => {
-    if (!Utils.validateImageType(file)) {
-      Utils.showNotification(`${file.name}: tipo não suportado`, "warning");
-      return false;
-    }
-    if (!Utils.validateFileSize(file, 5)) {
-      Utils.showNotification(`${file.name}: tamanho máximo de 5MB`, "warning");
-      return false;
-    }
-    return true;
-  });
-
-  if (!validFiles.length) {
-    Utils.showNotification("Nenhuma imagem válida foi selecionada", "warning");
-    return;
-  }
-
-  validFiles.forEach((file) => {
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const div = document.createElement("div");
-      div.className = "preview-item";
-      div.innerHTML = `
-        <img src="${event.target.result}" alt="${file.name}">
-        <button type="button" class="remove-image" data-file="${file.name}">
-          <i class="fas fa-times"></i>
-        </button>
-      `;
-      previewContainer.appendChild(div);
-    };
-    reader.readAsDataURL(file);
-  });
-
-  APP_STATE.uploadFiles.push(...validFiles);
-  Utils.showNotification(
-    `${validFiles.length} imagem(ns) adicionada(s)`,
-    "success",
-  );
-}
-
-async function handleSubmit(event) {
-  event.preventDefault();
-  Logger.info("Submetendo ação inclusiva...");
-
-  if (handleSubmit._inFlight) {
-    Logger.warn("Envio já em andamento, ignorando clique duplicado");
-    return;
-  }
-
-  const form = event.target;
-  const requiredFields = form.querySelectorAll("[required]");
-  let isValid = true;
-
-  requiredFields.forEach((field) => {
-    if (!field.value.trim()) {
-      isValid = false;
-      field.style.borderColor = "#e74c3c";
-    } else {
-      field.style.borderColor = "#bdc3c7";
-    }
-  });
-
-  const lat = parseFloat(document.getElementById("latitude").value);
-  const lng = parseFloat(document.getElementById("longitude").value);
-  const resolvedLocation =
-    APP_STATE.pendingLocation ||
-    (Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null);
-
-  if (!resolvedLocation) {
-    Utils.showNotification("Marque o local no mapa antes de salvar", "warning");
-    return;
-  }
-
-  if (!isValid) {
-    Utils.showNotification(
-      "Preencha os campos obrigatórios antes de salvar",
-      "warning",
-    );
-    return;
-  }
-
-  const submitBtn = document.getElementById("submitActionBtn");
-  const originalText = submitBtn.innerHTML;
-  handleSubmit._inFlight = true;
-  submitBtn.disabled = true;
-  submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando...';
-
-  try {
-    const locationData = {
-      titulo: document.getElementById("actionName").value.trim(),
-      descricao: document.getElementById("actionDescription").value.trim(),
-      endereco: document.getElementById("address").value.trim(),
-      categoria: document.getElementById("actionCategory").value,
-      publico_alvo: document.getElementById("publicTarget").value.trim(),
-      profissionais: document.getElementById("professionals").value.trim(),
-      cor_pin: document.getElementById("pinColor").value,
-      latitude: resolvedLocation.lat,
-      longitude: resolvedLocation.lng,
-      contato: {
-        telefone: document.getElementById("contactPhone").value.trim(),
-        email: document.getElementById("contactEmail").value.trim(),
-        site: "",
-      },
-      responsavel: document.getElementById("responsible").value.trim(),
-      horario_funcionamento: "",
-    };
-
-    // Bloqueia título duplicado
-    const existente = await API.findByTitle(locationData.titulo);
-    if (existente) {
-      Utils.showNotification(
-        `Já existe uma ação chamada "${existente.titulo}". Escolha outro nome.`,
-        "error",
-        5000,
-      );
-      return;
-    }
-
-    const result = await API.saveLocation(
-      locationData,
-      null,
-      APP_STATE.uploadFiles,
-      [],
-    );
-
-    Utils.showNotification("Ação inclusiva cadastrada com sucesso", "success");
-
-    form.reset();
-    APP_STATE.uploadFiles = [];
-    APP_STATE.pendingLocation = null;
-    const preview = document.getElementById("imagePreviewModal");
-    if (preview) preview.innerHTML = "";
-
-    closeModal();
-    await loadData();
-    MapaApp.centerOn(resolvedLocation.lat, resolvedLocation.lng, 15);
-    Logger.info("Ação cadastrada", result);
-  } catch (error) {
-    Logger.error("Erro ao cadastrar ação", error);
-    Utils.showNotification("Erro ao salvar a ação. Tente novamente.", "error");
-  } finally {
-    handleSubmit._inFlight = false;
-    submitBtn.disabled = false;
-    submitBtn.innerHTML = originalText;
-  }
-}
-
-// ===== CARREGAR DADOS =====
-async function loadData(category = null, search = null) {
-  Logger.info("Carregando dados...");
-
-  try {
-    showLoading(true);
-
-    const filters = {};
-    if (category && category !== "all") {
-      filters.categoria = category;
-    }
-
-    let locations;
-    if (search && search.trim()) {
-      locations = await API.search(search.trim(), filters);
-    } else {
-      locations = await API.getAll(filters);
-    }
-
-    MapaApp.addMarkers(locations, { fitBounds: true });
-    updateLocationsList(locations);
-    await updateStats();
-
-    Logger.info(`${locations.length} localizações carregadas`);
-  } catch (error) {
-    Logger.error("Erro ao carregar dados", error);
-    Utils.showNotification("Erro ao carregar localizações", "error");
-  } finally {
-    showLoading(false);
-  }
-}
-
-// ===== LISTA DE LOCALIZAÇÕES =====
-function updateLocationsList(locations) {
-  const container = document.getElementById("locationsContainer");
-  const countSpan = document.getElementById("listCount");
-
-  if (!container) return;
-
-  if (countSpan) {
-    countSpan.textContent = `${locations.length} encontrados`;
-  }
-
-  if (locations.length === 0) {
-    container.innerHTML = `
-      <div class="empty-state">
-        <i class="fas fa-map-marker-alt"></i>
-        <p>Nenhuma ação inclusiva cadastrada ainda.</p>
-      </div>
-    `;
-    return;
-  }
-
-  let html = "";
-  locations.forEach((location) => {
-    const category = MapaApp.categories.find((c) => c.id === location.categoria);
-    const categoryName = category ? category.nome : location.categoria;
-    const categoryColor =
-      location.cor_pin || (category ? category.cor : "#3498db");
-    const imageUrl =
-      location.imagens && location.imagens.length > 0
-        ? location.imagens[0]
-        : PLACEHOLDER_IMG;
-
-    html += `
-      <div class="location-card" onclick="window.location.href='detalhes.html?id=${location.id}'">
-        <div class="location-card-image">
-          <img src="${imageUrl}" alt="${Utils.sanitizeHTML(location.titulo)}" loading="lazy" 
-               onerror="this.onerror=null;this.src='${PLACEHOLDER_IMG}'">
-        </div>
-        <div class="location-card-content">
-          <h4>${Utils.sanitizeHTML(location.titulo)}</h4>
-          <span class="category-badge" style="background-color: ${categoryColor}">
-            ${category ? category.icone : ""} ${categoryName}
-          </span>
-          <p>${Utils.sanitizeHTML(Utils.truncateText(location.descricao, 80))}</p>
-          <div class="card-footer">
-            <span class="address"><i class="fas fa-map-pin"></i> ${Utils.sanitizeHTML(location.endereco)}</span>
-            <span class="views"><i class="fas fa-eye"></i> ${location.visualizacoes || 0}</span>
-          </div>
-        </div>
-      </div>
-    `;
-  });
-
-  container.innerHTML = html;
-}
-
-// ===== ESTATÍSTICAS =====
-async function updateStats() {
-  try {
-    const stats = await API.getStats();
-    const elements = {
-      totalCount: stats.total,
-    };
-
-    for (const [id, value] of Object.entries(elements)) {
-      const element = document.getElementById(id);
-      if (element) {
-        element.textContent = value;
-      }
-    }
-
-    Logger.info("Estatísticas atualizadas", stats);
-  } catch (error) {
-    Logger.error("Erro ao atualizar estatísticas", error);
-  }
-}
-
-// ===== LOADING =====
-function showLoading(show) {
-  const container = document.getElementById("locationsContainer");
-  if (!container) return;
-
-  if (show) {
-    container.innerHTML = `
-      <div class="loading-container">
-        <div class="spinner"></div>
-        <p>Carregando ações inclusivas...</p>
-      </div>
-    `;
-  }
-}
-
-window.loadData = loadData;
-window.updateStats = updateStats;
-window.closeDetailsModal = closeDetailsModal;
-window.updatePinColorSelection = updatePinColorSelection;
-
-// ===== CORREÇÃO DO BOTÃO SANDUÍCHE =====
-document.addEventListener("DOMContentLoaded", function () {
-  var navToggle = document.getElementById("navToggle");
-  var navMenu = document.getElementById("navMenu");
-
-  if (!navToggle || !navMenu) {
-    return;
-  }
-
-  var newToggle = navToggle.cloneNode(true);
-  navToggle.parentNode.replaceChild(newToggle, navToggle);
-  navToggle = newToggle;
-
-  navToggle.addEventListener("click", function (e) {
-    e.stopPropagation();
-    navMenu.classList.toggle("active");
-
-    var icon = navToggle.querySelector("i");
-    if (icon) {
-      if (navMenu.classList.contains("active")) {
-        icon.className = "fas fa-times";
+    let result;
+
+    try {
+      if (existingId) {
+        result = await this.update(existingId, normalizedData);
       } else {
-        icon.className = "fas fa-bars";
+        result = await this.create(normalizedData);
       }
+    } catch (error) {
+      Logger.error("Erro ao criar/atualizar localização (nada foi salvo)", error);
+      throw error;
     }
-  });
 
-  var links = navMenu.querySelectorAll("a, button");
-  links.forEach(function (link) {
-    link.addEventListener("click", function () {
-      navMenu.classList.remove("active");
-      var icon = navToggle.querySelector("i");
-      if (icon) {
-        icon.className = "fas fa-bars";
+    if (files && files.length > 0) {
+      const uploadId = existingId || result.id;
+      let uploadedUrls = [];
+
+      try {
+        await this.ensureAuthenticated();
+        uploadedUrls = await this.uploadMultipleImages(files, uploadId);
+        Logger.info(`${uploadedUrls.length} imagem(ns) enviada(s) com sucesso`);
+      } catch (error) {
+        Logger.warn(
+          "Falha no upload de imagens, mas o registro já foi salvo",
+          error,
+        );
+        if (typeof Utils !== "undefined" && Utils.showNotification) {
+          Utils.showNotification(
+            "Ação salva, mas algumas imagens não puderam ser enviadas.",
+            "warning",
+            5000,
+          );
+        }
       }
-    });
-  });
 
-  document.addEventListener("click", function (e) {
-    if (!navMenu.contains(e.target) && !navToggle.contains(e.target)) {
-      if (navMenu.classList.contains("active")) {
-        navMenu.classList.remove("active");
-        var icon = navToggle.querySelector("i");
-        if (icon) {
-          icon.className = "fas fa-bars";
+      if (uploadedUrls.length > 0) {
+        const finalImages = [...(normalizedData.imagens || []), ...uploadedUrls];
+        try {
+          result = await this.update(result.id, {
+            ...normalizedData,
+            imagens: finalImages,
+          });
+        } catch (error) {
+          Logger.warn("Falha ao anexar imagens ao registro já salvo", error);
         }
       }
     }
-  });
 
-  window.addEventListener("resize", function () {
-    if (window.innerWidth > 768) {
-      navMenu.classList.remove("active");
-      var icon = navToggle.querySelector("i");
-      if (icon) {
-        icon.className = "fas fa-bars";
+    Logger.info("Localização salva com sucesso", result);
+    return result;
+  }
+
+  async getAll(filters = {}) {
+    this.checkInitialized();
+    Logger.info("Buscando localizações", filters);
+
+    try {
+      let query = this.db.collection(this.collection);
+
+      if (filters.categoria && filters.categoria !== "all") {
+        query = query.where("categoria", "==", filters.categoria);
       }
+
+      if (filters.status) {
+        query = query.where("status", "==", filters.status);
+      }
+
+      query = query.orderBy("data_criacao", "desc");
+
+      const snapshot = await query.get();
+      const locations = [];
+
+      snapshot.forEach((doc) => {
+        const data = doc.data();
+        locations.push({
+          id: doc.id,
+          ...data,
+        });
+      });
+
+      Logger.info(`${locations.length} localizações encontradas`);
+      return locations;
+    } catch (error) {
+      Logger.error("Erro ao buscar localizações", error);
+      throw error;
     }
-  });
-});
+  }
+
+  async getById(id) {
+    this.checkInitialized();
+    Logger.info(`Buscando localização ${id}`);
+
+    try {
+      const docRef = this.db.collection(this.collection).doc(id);
+      const doc = await docRef.get();
+
+      if (!doc.exists) {
+        Logger.warn(`Localização ${id} não encontrada`);
+        return null;
+      }
+
+      const data = doc.data();
+
+      await docRef.update({
+        visualizacoes: firebase.firestore.FieldValue.increment(1),
+      });
+
+      return {
+        id: doc.id,
+        ...data,
+      };
+    } catch (error) {
+      Logger.error(`Erro ao buscar localização ${id}`, error);
+      throw error;
+    }
+  }
+
+  async update(id, data) {
+    this.checkInitialized();
+    await this.ensureAuthenticated();
+    Logger.info(`Atualizando localização ${id}`, data);
+
+    try {
+      const docRef = this.db.collection(this.collection).doc(id);
+
+      delete data.id;
+      delete data.data_criacao;
+      delete data.visualizacoes;
+
+      data.data_atualizacao = firebase.firestore.FieldValue.serverTimestamp();
+
+      await docRef.update(data);
+
+      Logger.info(`Localização ${id} atualizada`);
+
+      const updatedDoc = await docRef.get();
+      return {
+        id: updatedDoc.id,
+        ...updatedDoc.data(),
+      };
+    } catch (error) {
+      Logger.error(`Erro ao atualizar localização ${id}`, error);
+      throw error;
+    }
+  }
+
+  async delete(id) {
+    this.checkInitialized();
+    Logger.info(`Deletando localização ${id}`);
+
+    try {
+      const location = await this.getById(id);
+
+      if (location && location.imagens && location.imagens.length > 0) {
+        for (const imageUrl of location.imagens) {
+          try {
+            const ref = this.storage.refFromURL(imageUrl);
+            await ref.delete();
+            Logger.info(`Imagem deletada: ${imageUrl}`);
+          } catch (e) {
+            Logger.warn(`Erro ao deletar imagem ${imageUrl}`, e);
+          }
+        }
+      }
+
+      await this.db.collection(this.collection).doc(id).delete();
+
+      Logger.info(`Localização ${id} deletada`);
+      return true;
+    } catch (error) {
+      Logger.error(`Erro ao deletar localização ${id}`, error);
+      throw error;
+    }
+  }
+
+  async search(searchText, filters = {}) {
+    this.checkInitialized();
+    Logger.info(`Buscando por: ${searchText}`, filters);
+
+    try {
+      const locations = await this.getAll(filters);
+
+      const searchLower = searchText.toLowerCase();
+      const results = locations.filter((loc) => {
+        const title = (loc.titulo || "").toLowerCase();
+        const description = (loc.descricao || "").toLowerCase();
+        const address = (loc.endereco || "").toLowerCase();
+
+        return (
+          title.includes(searchLower) ||
+          description.includes(searchLower) ||
+          address.includes(searchLower)
+        );
+      });
+
+      Logger.info(
+        `${results.length} resultados encontrados para "${searchText}"`,
+      );
+      return results;
+    } catch (error) {
+      Logger.error("Erro ao buscar localizações", error);
+      throw error;
+    }
+  }
+
+  /**
+   * Busca uma localização por título normalizado (sem acentos, case-insensitive).
+   * Retorna o registro existente ou null.
+   */
+  async findByTitle(titulo) {
+    this.checkInitialized();
+    const key = this._normalizeTitle(titulo);
+    if (!key) return null;
+
+    try {
+      const snapshot = await this.db.collection(this.collection).get();
+      let found = null;
+      snapshot.forEach((doc) => {
+        const data = doc.data();
+        if (this._normalizeTitle(data.titulo) === key) {
+          found = { id: doc.id, ...data };
+        }
+      });
+      return found;
+    } catch (error) {
+      Logger.error("Erro ao buscar por título", error);
+      return null;
+    }
+  }
+
+  _normalizeTitle(titulo) {
+    return String(titulo || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  // ===== IMAGENS =====
+
+  async uploadImage(file, locationId) {
+    this.checkInitialized();
+    Logger.info(`Fazendo upload de imagem para ${locationId}`, file.name);
+
+    try {
+      if (!Utils.validateImageType(file)) {
+        throw new Error(
+          "Tipo de arquivo não suportado. Use JPG, PNG, GIF ou WebP.",
+        );
+      }
+
+      if (!Utils.validateFileSize(file, 5)) {
+        throw new Error("Arquivo muito grande. Máximo 5MB.");
+      }
+
+      const extension = file.name.split(".").pop();
+      const fileName = `${locationId}/${Date.now()}_${Math.random().toString(36).substr(2, 5)}.${extension}`;
+
+      const ref = this.storage.ref(`imagens/${fileName}`);
+      const snapshot = await ref.put(file);
+      const downloadURL = await snapshot.ref.getDownloadURL();
+
+      Logger.info(`Imagem enviada: ${downloadURL}`);
+      return downloadURL;
+    } catch (error) {
+      Logger.error("Erro ao fazer upload de imagem", error);
+      throw error;
+    }
+  }
+
+  async uploadMultipleImages(files, locationId) {
+    this.checkInitialized();
+    await this.ensureAuthenticated();
+    Logger.info(`Fazendo upload de ${files.length} imagens para ${locationId}`);
+
+    try {
+      const uploadPromises = [];
+      const maxFiles = Math.min(files.length, 5);
+
+      for (let i = 0; i < maxFiles; i++) {
+        uploadPromises.push(this.uploadImage(files[i], locationId));
+      }
+
+      const urls = await Promise.all(uploadPromises);
+      Logger.info(`${urls.length} imagens enviadas com sucesso`);
+      return urls;
+    } catch (error) {
+      Logger.error("Erro ao fazer upload de imagens", error);
+      throw error;
+    }
+  }
+
+  async deleteImage(imageUrl) {
+    this.checkInitialized();
+    Logger.info(`Deletando imagem: ${imageUrl}`);
+
+    try {
+      const ref = this.storage.refFromURL(imageUrl);
+      await ref.delete();
+      Logger.info("Imagem deletada");
+      return true;
+    } catch (error) {
+      Logger.error("Erro ao deletar imagem", error);
+      throw error;
+    }
+  }
+
+  // ===== CATEGORIAS =====
+
+  async getCategories() {
+    this.checkInitialized();
+    await this.ensureAuthenticated();
+    Logger.info("Buscando categorias");
+
+    try {
+      const snapshot = await this.db
+        .collection(this.categoriesCollection)
+        .get();
+      const categories = [];
+
+      snapshot.forEach((doc) => {
+        categories.push({
+          id: doc.id,
+          ...doc.data(),
+        });
+      });
+
+      categories.sort((a, b) => a.nome.localeCompare(b.nome));
+
+      Logger.info(`${categories.length} categorias encontradas`);
+      return categories;
+    } catch (error) {
+      Logger.error("Erro ao buscar categorias", error);
+      throw error;
+    }
+  }
+
+  async createDefaultCategories() {
+    this.checkInitialized();
+    Logger.info("Garantindo categorias do Projeto PertenSer...");
+
+    const defaultCategories = [
+      {
+        id: "clinicas-servicos",
+        nome: "Clínicas e Serviços",
+        icone: "🏥",
+        cor: "#2ecc71",
+      },
+      {
+        id: "salas-atendimento-educacional-especializado",
+        nome: "Salas de Atendimento Educacional Especializado",
+        icone: "🎓",
+        cor: "#3498db",
+      },
+      {
+        id: "projetos-inclusivos",
+        nome: "Projetos Inclusivos",
+        icone: "🤝",
+        cor: "#9b59b6",
+      },
+      {
+        id: "associacoes",
+        nome: "Associações",
+        icone: "🏛️",
+        cor: "#e67e22",
+      },
+      {
+        id: "servicos-publicos-saude-mental",
+        nome: "Serviços Públicos de Saúde Mental",
+        icone: "🧠",
+        cor: "#16a085",
+      },
+      {
+        id: "turismo-servicos",
+        nome: "Turismo e Serviços",
+        icone: "✈️",
+        cor: "#f39c12",
+      },
+    ];
+
+    try {
+      const existing = await this.getCategories();
+      const categoriesToReturn = [...existing];
+
+      for (const category of defaultCategories) {
+        const existingCategory = categoriesToReturn.find(
+          (item) => item.id === category.id,
+        );
+
+        if (!existingCategory) {
+          await this.db
+            .collection(this.categoriesCollection)
+            .doc(category.id)
+            .set(category);
+          categoriesToReturn.push(category);
+        } else if (
+          existingCategory.nome !== category.nome ||
+          existingCategory.icone !== category.icone ||
+          existingCategory.cor !== category.cor
+        ) {
+          await this.db
+            .collection(this.categoriesCollection)
+            .doc(category.id)
+            .set({ ...existingCategory, ...category }, { merge: true });
+          Object.assign(existingCategory, { ...existingCategory, ...category });
+        }
+      }
+
+      categoriesToReturn.sort((a, b) => a.nome.localeCompare(b.nome));
+      Logger.info(`${categoriesToReturn.length} categorias disponíveis`);
+      return categoriesToReturn;
+    } catch (error) {
+      Logger.error("Erro ao criar categorias padrão", error);
+      throw error;
+    }
+  }
+
+  // ===== ESTATÍSTICAS =====
+
+  async getStats() {
+    this.checkInitialized();
+    Logger.info("Buscando estatísticas...");
+
+    try {
+      const locations = await this.getAll();
+      const categories = await this.getCategories();
+
+      const categoryCount = {};
+      let totalViews = 0;
+      let totalImages = 0;
+
+      locations.forEach((loc) => {
+        const cat = loc.categoria || "sem_categoria";
+        categoryCount[cat] = (categoryCount[cat] || 0) + 1;
+        totalViews += loc.visualizacoes || 0;
+        totalImages += (loc.imagens || []).length;
+      });
+
+      const categoryStats = {};
+      categories.forEach((cat) => {
+        categoryStats[cat.id] = {
+          nome: cat.nome,
+          cor: cat.cor,
+          icone: cat.icone,
+          total: categoryCount[cat.id] || 0,
+        };
+      });
+
+      const stats = {
+        total: locations.length,
+        totalViews,
+        totalImages,
+        categories: categoryStats,
+        byCategory: categoryCount,
+      };
+
+      Logger.info("Estatísticas obtidas com sucesso", stats);
+      return stats;
+    } catch (error) {
+      Logger.error("Erro ao buscar estatísticas", error);
+      throw error;
+    }
+  }
+}
+
+const API = new FirebaseAPI();
+window.API = API;
