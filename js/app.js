@@ -1,6 +1,6 @@
 /**
  * Aplicação Principal - Projeto PertenSer
- * Versão: 1.1.0 - Correção de imagens
+ * Versão: 1.2.0 - Correções: bloqueio de duplo-clique + limpeza de estado no salvamento
  */
 
 const APP_STATE = {
@@ -421,6 +421,12 @@ async function handleSubmit(event) {
   event.preventDefault();
   Logger.info("Submetendo ação inclusiva...");
 
+  // CORREÇÃO: impede duplo envio por clique duplo ou Enter repetido
+  if (handleSubmit._inFlight) {
+    Logger.warn("Envio já em andamento, ignorando clique duplicado");
+    return;
+  }
+
   const form = event.target;
   const requiredFields = form.querySelectorAll("[required]");
   let isValid = true;
@@ -450,6 +456,7 @@ async function handleSubmit(event) {
 
   const submitBtn = document.getElementById("submitActionBtn");
   const originalText = submitBtn.innerHTML;
+  handleSubmit._inFlight = true;
   submitBtn.disabled = true;
   submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando...';
 
@@ -481,16 +488,24 @@ async function handleSubmit(event) {
     );
 
     Utils.showNotification("Ação inclusiva cadastrada com sucesso", "success");
+
+    // CORREÇÃO: limpar estado ANTES de fechar, para não vazar para o próximo cadastro
     form.reset();
+    APP_STATE.uploadFiles = [];
     APP_STATE.pendingLocation = null;
+    const preview = document.getElementById("imagePreviewModal");
+    if (preview) preview.innerHTML = "";
+
     closeModal();
     await loadData();
     MapaApp.centerOn(resolvedLocation.lat, resolvedLocation.lng, 15);
     Logger.info("Ação cadastrada", result);
   } catch (error) {
+    // CORREÇÃO: só chega aqui se NADA foi salvo (create/update principal falhou).
     Logger.error("Erro ao cadastrar ação", error);
     Utils.showNotification("Erro ao salvar a ação. Tente novamente.", "error");
   } finally {
+    handleSubmit._inFlight = false;
     submitBtn.disabled = false;
     submitBtn.innerHTML = originalText;
   }
@@ -622,6 +637,7 @@ window.loadData = loadData;
 window.updateStats = updateStats;
 window.closeDetailsModal = closeDetailsModal;
 window.updatePinColorSelection = updatePinColorSelection;
+
 // ===== CORREÇÃO DO BOTÃO SANDUÍCHE =====
 // Garante que o botão funcione mesmo se o app.js for recarregado
 document.addEventListener("DOMContentLoaded", function() {
