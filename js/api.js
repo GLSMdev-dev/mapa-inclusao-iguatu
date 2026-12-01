@@ -1,6 +1,6 @@
 /**
  * API Firebase - Mapa da Inclusão
- * Versão: 1.0.0
+ * Versão: 1.2.0 - Correções: autenticação antes do upload + duplicação no salvamento
  *
  * Gerencia comunicação com Firestore e Storage
  */
@@ -14,6 +14,7 @@ class FirebaseAPI {
     this.collection = "localizacoes";
     this.categoriesCollection = "categorias";
     this.initialized = false;
+    this._authPromise = null;
   }
 
   /**
@@ -71,24 +72,44 @@ class FirebaseAPI {
     }
   }
 
+  /**
+   * Garante autenticação anônima, aguardando a Promise.
+   * CORREÇÃO: agora retorna uma Promise que só resolve APÓS o usuário estar autenticado,
+   * evitando que o upload dispare antes do token estar disponível.
+   */
   async ensureAuthenticated() {
     if (!this.auth) {
       return null;
     }
 
+    // Se já temos usuário, retorna imediatamente
     if (this.user) {
       return this.user;
     }
 
-    try {
-      const result = await this.auth.signInAnonymously();
-      this.user = result.user;
-      Logger.info("Autenticação anônima do Firebase ativada");
-      return this.user;
-    } catch (error) {
-      Logger.warn("Não foi possível autenticar anonimamente no Firebase", error);
-      return null;
+    // Se já existe uma promise de login em andamento, reutiliza
+    if (this._authPromise) {
+      return this._authPromise;
     }
+
+    // Cria a promise de login e a armazena para reutilização
+    this._authPromise = this.auth
+      .signInAnonymously()
+      .then((result) => {
+        this.user = result.user;
+        Logger.info("Autenticação anônima do Firebase ativada");
+        return this.user;
+      })
+      .catch((error) => {
+        Logger.warn("Não foi possível autenticar anonimamente no Firebase", error);
+        return null;
+      })
+      .finally(() => {
+        // Permite nova tentativa em caso de falha
+        this._authPromise = null;
+      });
+
+    return this._authPromise;
   }
 
   // ===== CRUD - Localizações =====
@@ -133,9 +154,16 @@ class FirebaseAPI {
 
   /**
    * Salva uma localização e, se houver arquivos, envia as imagens para o Storage.
+   * CORREÇÃO CRÍTICA: se o documento já foi criado/atualizado, falhas no upload
+   * NÃO devem propagar como erro — caso contrário o usuário reenvia e cria duplicatas.
+   * Também garante que a autenticação esteja concluída ANTES de tentar o upload.
    */
   async saveLocation(locationData, existingId = null, files = [], existingImages = []) {
     this.checkInitialized();
+
+    // CORREÇÃO: garantir autenticação ANTES de criar o documento,
+    // para que o token já esteja pronto quando o upload for disparado.
+    await this.ensureAuthenticated();
 
     const normalizedData = {
       ...locationData,
@@ -150,24 +178,48 @@ class FirebaseAPI {
       } else {
         result = await this.create(normalizedData);
       }
+    } catch (error) {
+      Logger.error("Erro ao criar/atualizar localização (nada foi salvo)", error);
+      throw error; // aqui sim deve propagar: nada foi persistido
+    }
 
-      if (files && files.length > 0) {
-        const uploadId = existingId || result.id;
-        const uploadedUrls = await this.uploadMultipleImages(files, uploadId);
-        const finalImages = [...(normalizedData.imagens || []), ...uploadedUrls];
+    if (files && files.length > 0) {
+      const uploadId = existingId || result.id;
+      let uploadedUrls = [];
 
-        result = await this.update(result.id, {
-          ...normalizedData,
-          imagens: finalImages,
-        });
+      try {
+        // Garantir autenticação novamente antes do upload (caso tenha expirado ou não tenha sido concluída)
+        await this.ensureAuthenticated();
+        uploadedUrls = await this.uploadMultipleImages(files, uploadId);
+        Logger.info(`${uploadedUrls.length} imagem(ns) enviada(s) com sucesso`);
+      } catch (error) {
+        // Documento JÁ FOI PERSISTIDO. Não propagar erro para não induzir duplicata.
+        Logger.warn("Falha no upload de imagens, mas o registro já foi salvo", error);
+        if (typeof Utils !== "undefined" && Utils.showNotification) {
+          Utils.showNotification(
+            "Ação salva, mas algumas imagens não puderam ser enviadas.",
+            "warning",
+            5000,
+          );
+        }
       }
 
-      Logger.info("Localização salva com sucesso", result);
-      return result;
-    } catch (error) {
-      Logger.error("Erro ao salvar localização com imagens", error);
-      throw error;
+      if (uploadedUrls.length > 0) {
+        const finalImages = [...(normalizedData.imagens || []), ...uploadedUrls];
+        try {
+          result = await this.update(result.id, {
+            ...normalizedData,
+            imagens: finalImages,
+          });
+        } catch (error) {
+          Logger.warn("Falha ao anexar imagens ao registro já salvo", error);
+          // não propaga: o registro principal já existe
+        }
+      }
     }
+
+    Logger.info("Localização salva com sucesso", result);
+    return result;
   }
 
   /**
@@ -392,6 +444,7 @@ class FirebaseAPI {
    */
   async uploadMultipleImages(files, locationId) {
     this.checkInitialized();
+    // CORREÇÃO: aguardar autenticação de forma síncrona antes de prosseguir
     await this.ensureAuthenticated();
     Logger.info(`Fazendo upload de ${files.length} imagens para ${locationId}`);
 
@@ -471,45 +524,44 @@ class FirebaseAPI {
     this.checkInitialized();
     Logger.info("Garantindo categorias do Projeto PertenSer...");
 
-   const defaultCategories = [
-    {
+    const defaultCategories = [
+      {
         id: "clinicas-servicos",
         nome: "Clínicas e Serviços",
         icone: "🏥",
         cor: "#2ecc71",
-    },
-    {
+      },
+      {
         id: "salas-atendimento-educacional-especializado",
         nome: "Salas de Atendimento Educacional Especializado",
         icone: "🎓",
         cor: "#3498db",
-    },
-    {
+      },
+      {
         id: "projetos-inclusivos",
         nome: "Projetos Inclusivos",
         icone: "🤝",
         cor: "#9b59b6",
-    },
-    {
+      },
+      {
         id: "associacoes",
         nome: "Associações",
         icone: "🏛️",
         cor: "#e67e22",
-    },
-    {
+      },
+      {
         id: "servicos-publicos-saude-mental",
         nome: "Serviços Públicos de Saúde Mental",
         icone: "🧠",
         cor: "#16a085",
-    },
-    // NOVA CATEGORIA
-    {
+      },
+      {
         id: "turismo-servicos",
         nome: "Turismo e Serviços",
         icone: "✈️",
         cor: "#f39c12",
-    },
-];
+      },
+    ];
 
     try {
       const existing = await this.getCategories();
