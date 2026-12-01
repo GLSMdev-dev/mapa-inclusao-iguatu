@@ -3,271 +3,146 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PertenSer - Mapa da Inclusão Iguatu/CE</title>
+    <title>Configurações - Mapa da Inclusão</title>
 
-    <!-- Leaflet CSS -->
-    <link
-      rel="stylesheet"
-      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-    />
-
-    <!-- Font Awesome -->
     <link
       rel="stylesheet"
       href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
     />
 
-    <!-- Estilos Personalizados -->
-    <link rel="stylesheet" href="css/style.css?v=20261019i" />
+    <link rel="stylesheet" href="css/style.css" />
   </head>
   <body class="scrollable-page">
-    <!-- Navbar -->
     <nav class="navbar">
       <div class="nav-container">
-        <a href="index.html" class="nav-brand">
-          <div class="brand-mark">
-            <img src="logo.png" alt="PertenSer" onerror="this.style.display='none'" />
-          </div>
-          <div class="brand-text">
-            <span class="brand-name">Perten<span>Ser</span></span>
-            <small class="brand-sub">Vozes, Identidades e Futuros</small>
-          </div>
-        </a>
-        
-        <!-- BOTÃO SANDUÍCHE (MOBILE) -->
-        <button class="nav-toggle" id="navToggle" aria-label="Abrir menu">
+        <div class="nav-brand">
+          <i class="fas fa-map-marked-alt"></i>
+          <span>Mapa da Inclusão</span>
+          <small>Iguatu/CE</small>
+        </div>
+        <button class="nav-toggle" id="navToggle">
           <i class="fas fa-bars"></i>
         </button>
-        
         <ul class="nav-menu" id="navMenu">
           <li>
-            <a href="index.html" class="active">
-              <i class="fas fa-map"></i> Mapa
-            </a>
+            <a href="index.html"><i class="fas fa-map"></i> Mapa</a>
           </li>
           <li>
-            <button type="button" class="nav-link-btn" id="openRegisterModal">
-              <i class="fas fa-plus-circle"></i> Cadastrar
-            </button>
+            <a href="admin.html"><i class="fas fa-list"></i> Ações</a>
           </li>
           <li>
-            <a href="configuracao.html">
-              <i class="fas fa-cog"></i> Configurações
-            </a>
+            <a href="cadastro.html"><i class="fas fa-plus-circle"></i> Cadastrar</a>
+          </li>
+          <li>
+            <a href="configuracao.html" class="active"><i class="fas fa-cog"></i> Configurações</a>
           </li>
         </ul>
       </div>
     </nav>
 
-    <!-- BANNER -->
     <div class="banner-container">
       <img src="assets/banner.png" alt="Banner Projeto PertenSer" />
     </div>
 
-    <!-- Container Principal -->
-    <div class="main-container">
-      <!-- Sidebar de Filtros -->
-      <aside class="sidebar" id="sidebar">
-        <div class="filters-container">
-          <div class="sidebar-actions">
-            <button type="button" class="btn btn-primary" id="pickLocationHint">
-              <i class="fas fa-map-marker-alt"></i> Marcar nova ação
-            </button>
-            <button type="button" class="btn btn-secondary hidden" id="cancelAddMode">
-              <i class="fas fa-times"></i> Cancelar
-            </button>
-          </div>
-          <h3><i class="fas fa-filter"></i> Filtros</h3>
+    <div class="config-container">
+      <div class="config-card">
+        <h2><i class="fas fa-cogs"></i> Configurações do Sistema</h2>
 
-          <!-- Busca -->
-          <div class="search-box">
-            <input
-              type="text"
-              id="searchInput"
-              placeholder="Buscar localização..."
-            />
-            <button id="searchBtn"><i class="fas fa-search"></i></button>
+        <div class="config-section">
+          <h3><i class="fas fa-database"></i> Status do Firebase</h3>
+          <div class="status-item">
+            <span class="status-label">Firestore:</span>
+            <span class="status-badge status-connected" id="firestoreStatus">
+              <i class="fas fa-check-circle"></i> Conectado
+            </span>
           </div>
-
-          <!-- Filtro por Categoria -->
-          <div class="filter-group">
-            <label><i class="fas fa-tags"></i> Categoria</label>
-            <select id="categoryFilter">
-              <option value="all">Todas as categorias</option>
-              <option value="educacao">🎓 Educação</option>
-              <option value="saude">🏥 Saúde</option>
-              <option value="cultura">🎭 Cultura</option>
-              <option value="esporte">⚽ Esporte</option>
-              <option value="assistencia">🤝 Assistência Social</option>
-            </select>
+          <div class="status-item">
+            <span class="status-label">Storage:</span>
+            <span class="status-badge status-connected" id="storageStatus">
+              <i class="fas fa-check-circle"></i> Conectado
+            </span>
           </div>
+        </div>
 
-          <!-- Estatísticas -->
-          <div class="stats-container" id="statsContainer">
-            <h4><i class="fas fa-chart-bar"></i> Estatísticas</h4>
-            <div id="statsContent">
-              <div class="stat-item">
-                <span class="stat-label">Total:</span>
-                <span class="stat-value" id="totalCount">0</span>
+        <div class="config-section">
+          <h3><i class="fas fa-chart-pie"></i> Estatísticas do Sistema</h3>
+          <div class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-icon"><i class="fas fa-map-marker-alt"></i></div>
+              <div class="stat-info">
+                <span class="stat-number" id="totalLocations">0</span>
+                <span class="stat-label">Total de Localizações</span>
               </div>
-              <div class="stat-item">
-                <span class="stat-label">Educação:</span>
-                <span class="stat-value" id="educacaoCount">0</span>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon"><i class="fas fa-images"></i></div>
+              <div class="stat-info">
+                <span class="stat-number" id="totalImages">0</span>
+                <span class="stat-label">Total de Imagens</span>
               </div>
-              <div class="stat-item">
-                <span class="stat-label">Saúde:</span>
-                <span class="stat-value" id="saudeCount">0</span>
-              </div>
-              <div class="stat-item">
-                <span class="stat-label">Cultura:</span>
-                <span class="stat-value" id="culturaCount">0</span>
-              </div>
-              <div class="stat-item">
-                <span class="stat-label">Esporte:</span>
-                <span class="stat-value" id="esporteCount">0</span>
-              </div>
-              <div class="stat-item">
-                <span class="stat-label">Assistência:</span>
-                <span class="stat-value" id="assistenciaCount">0</span>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon"><i class="fas fa-eye"></i></div>
+              <div class="stat-info">
+                <span class="stat-number" id="totalViews">0</span>
+                <span class="stat-label">Total de Visualizações</span>
               </div>
             </div>
           </div>
         </div>
-      </aside>
 
-      <!-- Conteúdo Principal -->
-      <main class="content">
-        <!-- Mapa -->
-        <div id="map" class="map-container"></div>
-
-        <!-- Lista de Localizações -->
-        <div class="locations-list" id="locationsList">
-          <div class="list-header">
-            <h3><i class="fas fa-list"></i> Localizações</h3>
-            <span id="listCount">0 encontrados</span>
-          </div>
-          <div id="locationsContainer" class="locations-grid">
-            <!-- Cards serão gerados dinamicamente -->
-          </div>
+        <div class="config-section">
+          <h3><i class="fas fa-tags"></i> Categorias do Projeto PertenSer</h3>
+          <div class="categories-list" id="categoriesList"></div>
         </div>
-      </main>
-    </div>
 
-    <div class="modal-backdrop" id="registerModal">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h3><i class="fas fa-plus-circle"></i> Nova ação inclusiva</h3>
-          <button type="button" class="modal-close" id="closeRegisterModal">
-            <i class="fas fa-times"></i>
+        <div class="config-section">
+          <h3><i class="fas fa-file-export"></i> Exportar Dados</h3>
+          <button id="exportCSV" class="btn btn-success">
+            <i class="fas fa-file-csv"></i> Exportar CSV
+          </button>
+          <button id="exportJSON" class="btn btn-primary">
+            <i class="fas fa-file-code"></i> Exportar JSON
           </button>
         </div>
-        <form id="locationFormModal" class="modal-form">
-          <div class="form-grid">
-            <div class="form-group">
-              <label for="actionName">Nome da ação <span class="required">*</span></label>
-              <input id="actionName" name="actionName" required />
-            </div>
-            <div class="form-group">
-              <label for="actionCategory">Tipo de serviço <span class="required">*</span></label>
-              <select id="actionCategory" name="actionCategory" required></select>
-            </div>
-          </div>
-          <div class="form-group">
-            <label for="actionDescription">Descrição</label>
-            <textarea id="actionDescription" name="actionDescription" rows="3"></textarea>
-          </div>
-         <div class="form-grid">
-    <div class="form-group">
-        <label for="publicTarget">Público-alvo</label>
-        <input id="publicTarget" name="publicTarget" />
-    </div>
-    <div class="form-group">
-        <label for="professionals">Profissionais</label>
-        <input id="professionals" name="professionals" />
-    </div>
-</div>
 
-<!-- NOVOS CAMPOS DE IDENTIFICAÇÃO -->
-<div class="form-grid">
-    <div class="form-group">
-        <label for="contactEmail">Email</label>
-        <input id="contactEmail" name="contactEmail" type="email" placeholder="contato@exemplo.com" />
-    </div>
-    <div class="form-group">
-        <label for="contactPhone">Telefone</label>
-        <input id="contactPhone" name="contactPhone" type="tel" placeholder="(88) 99999-9999" />
-    </div>
-</div>
-<div class="form-group">
-    <label for="responsible">Responsável</label>
-    <input id="responsible" name="responsible" placeholder="Nome da pessoa responsável" />
-</div>
-          <div class="form-grid">
-            <div class="form-group">
-              <label for="address">Endereço</label>
-              <input id="address" name="address" />
-            </div>
-            <div class="form-group">
-              <label for="pinColor">Cor do pin</label>
-              <div class="color-picker">
-                <input id="pinColor" name="pinColor" type="hidden" value="#e74c3c" />
-                <button type="button" class="color-swatch active" data-color="#e74c3c" style="background:#e74c3c"></button>
-                <button type="button" class="color-swatch" data-color="#3498db" style="background:#3498db"></button>
-                <button type="button" class="color-swatch" data-color="#2ecc71" style="background:#2ecc71"></button>
-                <button type="button" class="color-swatch" data-color="#9b59b6" style="background:#9b59b6"></button>
-                <button type="button" class="color-swatch" data-color="#f39c12" style="background:#f39c12"></button>
-                <button type="button" class="color-swatch" data-color="#16a085" style="background:#16a085"></button>
-              </div>
-            </div>
+        <div class="config-section">
+          <h3><i class="fas fa-tools"></i> Ações do Sistema</h3>
+          <button id="clearCache" class="btn btn-warning">
+            <i class="fas fa-broom"></i> Limpar Cache
+          </button>
+          <button id="refreshData" class="btn btn-info">
+            <i class="fas fa-sync"></i> Recarregar Dados
+          </button>
+        </div>
+
+        <div class="config-section">
+          <h3><i class="fas fa-info-circle"></i> Sobre o Sistema</h3>
+          <div class="about-content">
+            <p><strong>Mapa da Inclusão - Iguatu/CE</strong></p>
+            <p>Versão: 1.0.0</p>
+            <p>Sistema de mapeamento de ações de inclusão social</p>
+            <p>Desenvolvido com ❤️ para Iguatu/CE</p>
           </div>
-          <div class="form-group">
-            <input id="latitude" name="latitude" type="hidden" />
-            <input id="longitude" name="longitude" type="hidden" />
-          </div>
-          <div class="form-group">
-            <label>Fotos da ação</label>
-            <div class="drop-zone" id="dropZoneModal">
-              <i class="fas fa-cloud-upload-alt"></i>
-              <p>Arraste imagens aqui ou clique para selecionar</p>
-              <input id="photoInput" type="file" accept="image/*" multiple />
-            </div>
-            <div id="imagePreviewModal" class="image-preview"></div>
-          </div>
-          <div class="form-actions modal-actions">
-            <button type="button" class="btn btn-secondary" id="cancelRegisterModal">Cancelar</button>
-            <button type="submit" class="btn btn-primary" id="submitActionBtn">
-              <i class="fas fa-save"></i> Salvar ação
-            </button>
-          </div>
-        </form>
+        </div>
       </div>
     </div>
 
-    <div class="modal-backdrop" id="detailsModal">
-      <div class="modal-card details-modal-card">
-        <div class="modal-header">
-          <h3 id="detailsModalTitle">Detalhes da ação</h3>
-          <button type="button" class="modal-close" id="closeDetailsModal">
-            <i class="fas fa-times"></i>
-          </button>
-        </div>
-        <div id="detailsModalContent" class="details-modal-content"></div>
-        <div id="detailsModalImages" class="details-modal-images"></div>
+    <footer class="site-footer">
+      <div class="footer-img-container">
+        <img src="assets/rodape.png" alt="Rodapé com informações do projeto" />
       </div>
-    </div>
+    </footer>
 
-    <!-- Scripts -->
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-storage-compat.js"></script>
 
-    <script src="js/config.js?v=20261019i"></script>
-    <script src="js/logger.js?v=20261019i"></script>
-    <script src="js/utils.js?v=20261019i"></script>
-    <script src="js/api.js?v=20261019i"></script>
-    <script src="js/mapa.js?v=20261019i"></script>
-    <script src="js/app.js?v=20261019i"></script>
+    <script src="js/config.js"></script>
+    <script src="js/logger.js"></script>
+    <script src="js/utils.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/configuracao.js"></script>
   </body>
 </html>
