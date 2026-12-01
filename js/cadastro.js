@@ -1,7 +1,8 @@
 /**
  * Cadastro / Edição - Mapa da Inclusão
- * Versão: 1.5.0
- * - Edição permite adicionar/remover qualquer campo, incluindo imagens
+ * Versão: 1.6.0
+ * - Corrigido: atribuições protegidas contra elementos ausentes (null-safe)
+ * - Edição permite adicionar/remover qualquer campo, inclusive imagens
  * - Separação correta: existentes mantidas | existentes removidas | novas
  * - Remoção no Storage só ocorre após o update do Firestore ter sucesso
  * - Bloqueio de duplo-clique
@@ -30,8 +31,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
 
     // Estado de imagens da edição
-    window.uploadFiles = []; // File[] novas
-    window.removedImageUrls = []; // string[] URLs a excluir do Storage após save
+    window.uploadFiles = [];
+    window.removedImageUrls = [];
 
     const urlParams = Utils.getURLParams();
     if (urlParams.id) {
@@ -48,6 +49,19 @@ document.addEventListener("DOMContentLoaded", async () => {
     Utils.showNotification("Erro ao carregar formulário", "error");
   }
 });
+
+// ===== AUXILIARES NULL-SAFE =====
+function setValue(id, value) {
+  const el = document.getElementById(id);
+  if (el) {
+    el.value = value ?? "";
+  }
+}
+
+function getValue(id) {
+  const el = document.getElementById(id);
+  return el ? el.value.trim() : "";
+}
 
 // ===== POPULAR CATEGORIAS =====
 function populateCategorySelect(categories) {
@@ -78,19 +92,19 @@ async function loadLocationForEdit(id) {
 
     const form = document.getElementById("locationForm");
     if (form) {
-      document.getElementById("titulo").value = location.titulo || "";
-      document.getElementById("descricao").value = location.descricao || "";
-      document.getElementById("endereco").value = location.endereco || "";
-      document.getElementById("categoria").value = location.categoria || "";
-      document.getElementById("publicoAlvo").value = location.publico_alvo || "";
-      document.getElementById("profissionais").value = location.profissionais || "";
-      document.getElementById("latitude").value = location.latitude || "";
-      document.getElementById("longitude").value = location.longitude || "";
-      document.getElementById("telefone").value = location.contato?.telefone || "";
-      document.getElementById("email").value = location.contato?.email || "";
-      document.getElementById("site").value = location.contato?.site || "";
-      document.getElementById("horario").value =
-        location.horario_funcionamento || "";
+      setValue("titulo", location.titulo);
+      setValue("descricao", location.descricao);
+      setValue("endereco", location.endereco);
+      setValue("categoria", location.categoria);
+      setValue("publicoAlvo", location.publico_alvo);
+      setValue("profissionais", location.profissionais);
+      setValue("latitude", location.latitude);
+      setValue("longitude", location.longitude);
+      setValue("telefone", location.contato?.telefone);
+      setValue("email", location.contato?.email);
+      setValue("site", location.contato?.site);
+      setValue("horario", location.horario_funcionamento);
+      setValue("responsavel", location.responsavel);
     }
 
     // Reset estado de imagens
@@ -127,7 +141,9 @@ async function loadLocationForEdit(id) {
 
     form.dataset.editId = id;
 
-    MapaApp.addSelectMarker(location.latitude, location.longitude);
+    if (location.latitude && location.longitude) {
+      MapaApp.addSelectMarker(location.latitude, location.longitude);
+    }
 
     Logger.info(`Localização ${id} carregada para edição`);
   } catch (error) {
@@ -140,8 +156,8 @@ async function loadLocationForEdit(id) {
 function setupFormEvents() {
   MapaApp.onLocationClick = (latlng) => {
     const { lat, lng } = latlng;
-    document.getElementById("latitude").value = lat;
-    document.getElementById("longitude").value = lng;
+    setValue("latitude", lat);
+    setValue("longitude", lng);
     MapaApp.addSelectMarker(lat, lng);
   };
 
@@ -150,13 +166,13 @@ function setupFormEvents() {
     getLocationBtn.addEventListener("click", async () => {
       try {
         const position = await MapaApp.getUserLocation();
-        document.getElementById("latitude").value = position.lat;
-        document.getElementById("longitude").value = position.lng;
+        setValue("latitude", position.lat);
+        setValue("longitude", position.lng);
         MapaApp.addSelectMarker(position.lat, position.lng);
 
         const address = await Utils.reverseGeocode(position.lat, position.lng);
         if (address && address !== "Endereço não encontrado") {
-          document.getElementById("endereco").value = address;
+          setValue("endereco", address);
         }
 
         Utils.showNotification("Localização obtida com sucesso!", "success");
@@ -184,7 +200,6 @@ function setupFormEvents() {
     const newFileName = btn.dataset.file;
 
     if (existingUrl) {
-      // Imagem existente: marca para exclusão após salvar
       if (!window.removedImageUrls) window.removedImageUrls = [];
       if (!window.removedImageUrls.includes(existingUrl)) {
         window.removedImageUrls.push(existingUrl);
@@ -192,7 +207,6 @@ function setupFormEvents() {
       previewItem.remove();
       Logger.info(`Imagem existente marcada para remoção: ${existingUrl}`);
     } else if (newFileName) {
-      // Imagem nova: remove do buffer de upload
       if (window.uploadFiles) {
         window.uploadFiles = window.uploadFiles.filter(
           (f) => f.name !== newFileName,
@@ -217,6 +231,21 @@ function setupFormEvents() {
         )
       ) {
         window.location.href = "index.html";
+      }
+    });
+  }
+
+  // Botão sanduíche (para mobile)
+  const navToggle = document.getElementById("navToggle");
+  const navMenu = document.getElementById("navMenu");
+  if (navToggle && navMenu) {
+    navToggle.addEventListener("click", () => {
+      navMenu.classList.toggle("active");
+      const icon = navToggle.querySelector("i");
+      if (icon) {
+        icon.className = navMenu.classList.contains("active")
+          ? "fas fa-times"
+          : "fas fa-bars";
       }
     });
   }
@@ -297,8 +326,11 @@ function handleFiles(files) {
       continue;
     }
 
-    // Evita duplicar o mesmo arquivo no buffer
-    if (window.uploadFiles.some((f) => f.name === file.name && f.size === file.size)) {
+    if (
+      window.uploadFiles.some(
+        (f) => f.name === file.name && f.size === file.size,
+      )
+    ) {
       Utils.showNotification(`${file.name}: já adicionado`, "warning");
       continue;
     }
@@ -372,8 +404,8 @@ async function handleSubmit(e) {
       return;
     }
 
-    const lat = parseFloat(document.getElementById("latitude").value);
-    const lng = parseFloat(document.getElementById("longitude").value);
+    const lat = parseFloat(getValue("latitude"));
+    const lng = parseFloat(getValue("longitude"));
 
     if (isNaN(lat) || isNaN(lng)) {
       Utils.showNotification("Selecione uma localização no mapa", "warning");
@@ -381,20 +413,21 @@ async function handleSubmit(e) {
     }
 
     const locationData = {
-      titulo: document.getElementById("titulo").value.trim(),
-      descricao: document.getElementById("descricao").value.trim(),
-      endereco: document.getElementById("endereco").value.trim(),
-      categoria: document.getElementById("categoria").value,
+      titulo: getValue("titulo"),
+      descricao: getValue("descricao"),
+      endereco: getValue("endereco"),
+      categoria: getValue("categoria"),
       latitude: lat,
       longitude: lng,
       contato: {
-        telefone: document.getElementById("telefone").value.trim(),
-        email: document.getElementById("email").value.trim(),
-        site: document.getElementById("site").value.trim(),
+        telefone: getValue("telefone"),
+        email: getValue("email"),
+        site: getValue("site"),
       },
-      horario_funcionamento: document.getElementById("horario").value.trim(),
-      publico_alvo: document.getElementById("publicoAlvo").value.trim(),
-      profissionais: document.getElementById("profissionais").value.trim(),
+      horario_funcionamento: getValue("horario"),
+      publico_alvo: getValue("publicoAlvo"),
+      profissionais: getValue("profissionais"),
+      responsavel: getValue("responsavel"),
     };
 
     const isEdit = form.dataset.editId;
@@ -421,7 +454,7 @@ async function handleSubmit(e) {
 
     // ===== Montar listas finais de imagens =====
     const previewContainer = document.getElementById("imagePreview");
-    const existingImages = []; // URLs http(s) mantidas
+    const existingImages = [];
     if (previewContainer) {
       previewContainer.querySelectorAll(".preview-item").forEach((item) => {
         const url = item.dataset.existingUrl;
@@ -446,7 +479,7 @@ async function handleSubmit(e) {
       existingImages,
     );
 
-    // 2) Só depois de persistir com sucesso, remover do Storage as imagens descartadas
+    // 2) Só depois de persistir, remover do Storage as descartadas
     if (isEdit && window.removedImageUrls && window.removedImageUrls.length > 0) {
       for (const url of window.removedImageUrls) {
         try {
