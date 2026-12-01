@@ -1,44 +1,46 @@
 /**
- * Cadastro - Mapa da Inclusão
- * Versão: 1.0.0
+ * Cadastro / Edição - Mapa da Inclusão
+ * Versão: 1.6.0
+ * - Corrigido: atribuições protegidas contra elementos ausentes (null-safe)
+ * - Edição permite adicionar/remover qualquer campo, inclusive imagens
+ * - Separação correta: existentes mantidas | existentes removidas | novas
+ * - Remoção no Storage só ocorre após o update do Firestore ter sucesso
+ * - Bloqueio de duplo-clique
+ * - Verificação de título duplicado antes de salvar
  */
 
 document.addEventListener("DOMContentLoaded", async () => {
-  Logger.info("Iniciando formulário de cadastro...");
+  Logger.info("Iniciando formulário de cadastro/edição...");
 
   try {
-    // Verificar configuração do Firebase
     if (!window.FIREBASE_CONFIG) {
       throw new Error("Firebase não configurado");
     }
 
-    // Inicializar Firebase
     API.init(window.FIREBASE_CONFIG);
 
-    // Inicializar categorias
     const categories = await API.createDefaultCategories();
     MapaApp.setCategories(categories);
 
-    // Preencher select de categorias
     populateCategorySelect(categories);
 
-    // Inicializar mapa
     const mapElement = document.getElementById("map");
     MapaApp.init(mapElement, {
       center: [-6.3616, -39.2925],
       zoom: 14,
     });
 
-    // Verificar se é edição
+    // Estado de imagens da edição
+    window.uploadFiles = [];
+    window.removedImageUrls = [];
+
     const urlParams = Utils.getURLParams();
     if (urlParams.id) {
       await loadLocationForEdit(urlParams.id);
     }
 
-    // Configurar eventos
     setupFormEvents();
 
-    // Adicionar marcador inicial
     MapaApp.centerOn(-6.3616, -39.2925);
 
     Logger.info("Formulário inicializado");
@@ -48,12 +50,24 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 });
 
+// ===== AUXILIARES NULL-SAFE =====
+function setValue(id, value) {
+  const el = document.getElementById(id);
+  if (el) {
+    el.value = value ?? "";
+  }
+}
+
+function getValue(id) {
+  const el = document.getElementById(id);
+  return el ? el.value.trim() : "";
+}
+
 // ===== POPULAR CATEGORIAS =====
 function populateCategorySelect(categories) {
   const select = document.getElementById("categoria");
   if (!select) return;
 
-  // Manter a opção padrão
   select.innerHTML = '<option value="">Selecione uma categoria</option>';
 
   categories.forEach((category) => {
@@ -69,7 +83,6 @@ async function loadLocationForEdit(id) {
   try {
     Logger.info(`Carregando localização ${id} para edição...`);
 
-    // Buscar dados
     const location = await API.getById(id);
 
     if (!location) {
@@ -77,36 +90,42 @@ async function loadLocationForEdit(id) {
       return;
     }
 
-    // Preencher formulário
     const form = document.getElementById("locationForm");
     if (form) {
-      document.getElementById("titulo").value = location.titulo || "";
-      document.getElementById("descricao").value = location.descricao || "";
-      document.getElementById("endereco").value = location.endereco || "";
-      document.getElementById("categoria").value = location.categoria || "";
-      document.getElementById("publicoAlvo").value = location.publico_alvo || "";
-      document.getElementById("profissionais").value = location.profissionais || "";
-      document.getElementById("latitude").value = location.latitude || "";
-      document.getElementById("longitude").value = location.longitude || "";
-      document.getElementById("telefone").value =
-        location.contato?.telefone || "";
-      document.getElementById("email").value = location.contato?.email || "";
-      document.getElementById("site").value = location.contato?.site || "";
-      document.getElementById("horario").value =
-        location.horario_funcionamento || "";
+      setValue("titulo", location.titulo);
+      setValue("descricao", location.descricao);
+      setValue("endereco", location.endereco);
+      setValue("categoria", location.categoria);
+      setValue("publicoAlvo", location.publico_alvo);
+      setValue("profissionais", location.profissionais);
+      setValue("latitude", location.latitude);
+      setValue("longitude", location.longitude);
+      setValue("telefone", location.contato?.telefone);
+      setValue("email", location.contato?.email);
+      setValue("site", location.contato?.site);
+      setValue("horario", location.horario_funcionamento);
+      setValue("responsavel", location.responsavel);
     }
 
-    // Mostrar imagens existentes
-    if (location.imagens && location.imagens.length > 0) {
-      const previewContainer = document.getElementById("imagePreview");
-      if (previewContainer) {
-        previewContainer.innerHTML = "";
+    // Reset estado de imagens
+    window.uploadFiles = [];
+    window.removedImageUrls = [];
+    const removedListInput = document.getElementById("removedImages");
+    if (removedListInput) removedListInput.value = "[]";
+
+    // Renderizar imagens existentes
+    const previewContainer = document.getElementById("imagePreview");
+    if (previewContainer) {
+      previewContainer.innerHTML = "";
+
+      if (location.imagens && location.imagens.length > 0) {
         location.imagens.forEach((url, index) => {
           const div = document.createElement("div");
           div.className = "preview-item";
+          div.dataset.existingUrl = url;
           div.innerHTML = `
                         <img src="${url}" alt="Imagem ${index + 1}">
-                        <button type="button" class="remove-image" data-url="${url}">
+                        <button type="button" class="remove-image" data-url="${url}" title="Remover imagem">
                             <i class="fas fa-times"></i>
                         </button>
                     `;
@@ -115,17 +134,16 @@ async function loadLocationForEdit(id) {
       }
     }
 
-    // Atualizar título
     const title = document.getElementById("formTitle");
     if (title) {
       title.innerHTML = '<i class="fas fa-edit"></i> Editar Localização';
     }
 
-    // Salvar ID da localização para referência
     form.dataset.editId = id;
 
-    // Adicionar marcador no mapa
-    MapaApp.addSelectMarker(location.latitude, location.longitude);
+    if (location.latitude && location.longitude) {
+      MapaApp.addSelectMarker(location.latitude, location.longitude);
+    }
 
     Logger.info(`Localização ${id} carregada para edição`);
   } catch (error) {
@@ -136,28 +154,25 @@ async function loadLocationForEdit(id) {
 
 // ===== EVENTOS DO FORMULÁRIO =====
 function setupFormEvents() {
-  // Clique no mapa
   MapaApp.onLocationClick = (latlng) => {
     const { lat, lng } = latlng;
-    document.getElementById("latitude").value = lat;
-    document.getElementById("longitude").value = lng;
+    setValue("latitude", lat);
+    setValue("longitude", lng);
     MapaApp.addSelectMarker(lat, lng);
   };
 
-  // Geolocalização
   const getLocationBtn = document.getElementById("getCurrentLocation");
   if (getLocationBtn) {
     getLocationBtn.addEventListener("click", async () => {
       try {
         const position = await MapaApp.getUserLocation();
-        document.getElementById("latitude").value = position.lat;
-        document.getElementById("longitude").value = position.lng;
+        setValue("latitude", position.lat);
+        setValue("longitude", position.lng);
         MapaApp.addSelectMarker(position.lat, position.lng);
 
-        // Tentar buscar endereço
         const address = await Utils.reverseGeocode(position.lat, position.lng);
         if (address && address !== "Endereço não encontrado") {
-          document.getElementById("endereco").value = address;
+          setValue("endereco", address);
         }
 
         Utils.showNotification("Localização obtida com sucesso!", "success");
@@ -171,43 +186,42 @@ function setupFormEvents() {
     });
   }
 
-  // Upload de imagens
   setupImageUpload();
 
-  // Remover imagens existentes (edição)
+  // Remoção de imagem (existente OU nova) — delegação de eventos
   document.addEventListener("click", (e) => {
-    if (e.target.closest(".remove-image")) {
-      const btn = e.target.closest(".remove-image");
-      const url = btn.dataset.url;
-      if (url) {
-        // Marcar para remoção
-        btn.closest(".preview-item").remove();
-        // Adicionar à lista de imagens a remover
-        const removedList =
-          document.getElementById("removedImages") ||
-          (() => {
-            const input = document.createElement("input");
-            input.type = "hidden";
-            input.id = "removedImages";
-            input.name = "removedImages";
-            document.getElementById("locationForm").appendChild(input);
-            return input;
-          })();
+    if (!e.target.closest(".remove-image")) return;
 
-        const current = JSON.parse(removedList.value || "[]");
-        current.push(url);
-        removedList.value = JSON.stringify(current);
+    const btn = e.target.closest(".remove-image");
+    const previewItem = btn.closest(".preview-item");
+    if (!previewItem) return;
+
+    const existingUrl = btn.dataset.url;
+    const newFileName = btn.dataset.file;
+
+    if (existingUrl) {
+      if (!window.removedImageUrls) window.removedImageUrls = [];
+      if (!window.removedImageUrls.includes(existingUrl)) {
+        window.removedImageUrls.push(existingUrl);
       }
+      previewItem.remove();
+      Logger.info(`Imagem existente marcada para remoção: ${existingUrl}`);
+    } else if (newFileName) {
+      if (window.uploadFiles) {
+        window.uploadFiles = window.uploadFiles.filter(
+          (f) => f.name !== newFileName,
+        );
+      }
+      previewItem.remove();
+      Logger.info(`Imagem nova removida do buffer: ${newFileName}`);
     }
   });
 
-  // Submit do formulário
   const form = document.getElementById("locationForm");
   if (form) {
     form.addEventListener("submit", handleSubmit);
   }
 
-  // Cancelar
   const cancelBtn = document.getElementById("cancelBtn");
   if (cancelBtn) {
     cancelBtn.addEventListener("click", () => {
@@ -217,6 +231,21 @@ function setupFormEvents() {
         )
       ) {
         window.location.href = "index.html";
+      }
+    });
+  }
+
+  // Botão sanduíche (para mobile)
+  const navToggle = document.getElementById("navToggle");
+  const navMenu = document.getElementById("navMenu");
+  if (navToggle && navMenu) {
+    navToggle.addEventListener("click", () => {
+      navMenu.classList.toggle("active");
+      const icon = navToggle.querySelector("i");
+      if (icon) {
+        icon.className = navMenu.classList.contains("active")
+          ? "fas fa-times"
+          : "fas fa-bars";
       }
     });
   }
@@ -230,12 +259,10 @@ function setupImageUpload() {
 
   if (!dropZone || !fileInput || !previewContainer) return;
 
-  // Clique para upload
   dropZone.addEventListener("click", () => {
     fileInput.click();
   });
 
-  // Drag and drop
   dropZone.addEventListener("dragover", (e) => {
     e.preventDefault();
     dropZone.style.borderColor = "#3498db";
@@ -258,7 +285,6 @@ function setupImageUpload() {
     }
   });
 
-  // Seleção de arquivos
   fileInput.addEventListener("change", () => {
     if (fileInput.files.length > 0) {
       handleFiles(fileInput.files);
@@ -270,9 +296,9 @@ function handleFiles(files) {
   const previewContainer = document.getElementById("imagePreview");
   if (!previewContainer) return;
 
-  // Limitar a 5 imagens
-  const currentCount =
-    previewContainer.querySelectorAll(".preview-item").length;
+  if (!window.uploadFiles) window.uploadFiles = [];
+
+  const currentCount = previewContainer.querySelectorAll(".preview-item").length;
   const maxFiles = 5;
   const remaining = maxFiles - currentCount;
 
@@ -287,7 +313,6 @@ function handleFiles(files) {
   for (const file of files) {
     if (addedCount >= remaining) break;
 
-    // Validar tipo e tamanho
     if (!Utils.validateImageType(file)) {
       Utils.showNotification(`${file.name}: Tipo não suportado`, "warning");
       continue;
@@ -301,6 +326,15 @@ function handleFiles(files) {
       continue;
     }
 
+    if (
+      window.uploadFiles.some(
+        (f) => f.name === file.name && f.size === file.size,
+      )
+    ) {
+      Utils.showNotification(`${file.name}: já adicionado`, "warning");
+      continue;
+    }
+
     validFiles.push(file);
     addedCount++;
   }
@@ -310,15 +344,15 @@ function handleFiles(files) {
     return;
   }
 
-  // Adicionar previews
   validFiles.forEach((file) => {
     const reader = new FileReader();
     reader.onload = (e) => {
       const div = document.createElement("div");
       div.className = "preview-item";
+      div.dataset.newFile = file.name;
       div.innerHTML = `
                 <img src="${e.target.result}" alt="${file.name}">
-                <button type="button" class="remove-image" data-file="${file.name}">
+                <button type="button" class="remove-image" data-file="${file.name}" title="Remover imagem">
                     <i class="fas fa-times"></i>
                 </button>
             `;
@@ -327,33 +361,10 @@ function handleFiles(files) {
     reader.readAsDataURL(file);
   });
 
-  // Salvar arquivos para upload
-  const fileList =
-    document.getElementById("fileList") ||
-    (() => {
-      const input = document.createElement("input");
-      input.type = "hidden";
-      input.id = "fileList";
-      input.name = "fileList";
-      document.getElementById("locationForm").appendChild(input);
-      return input;
-    })();
-
-  const currentFiles = JSON.parse(fileList.value || "[]");
-  validFiles.forEach((file) => {
-    currentFiles.push({
-      name: file.name,
-      size: file.size,
-      type: file.type,
-    });
-  });
-  fileList.value = JSON.stringify(currentFiles);
-
-  // Armazenar os arquivos em um objeto global
-  if (!window.uploadFiles) {
-    window.uploadFiles = [];
-  }
   window.uploadFiles.push(...validFiles);
+  Logger.info(
+    `${validFiles.length} imagem(ns) nova(s) adicionada(s). Buffer: ${window.uploadFiles.length}`,
+  );
 
   Utils.showNotification(
     `${validFiles.length} imagem(ns) adicionada(s)`,
@@ -366,8 +377,12 @@ async function handleSubmit(e) {
   e.preventDefault();
   Logger.info("Submetendo formulário...");
 
+  if (handleSubmit._inFlight) {
+    Logger.warn("Envio já em andamento, ignorando clique duplicado");
+    return;
+  }
+
   try {
-    // Validar campos obrigatórios
     const form = e.target;
     const requiredFields = form.querySelectorAll("[required]");
     let isValid = true;
@@ -389,76 +404,93 @@ async function handleSubmit(e) {
       return;
     }
 
-    // Validar coordenadas
-    const lat = parseFloat(document.getElementById("latitude").value);
-    const lng = parseFloat(document.getElementById("longitude").value);
+    const lat = parseFloat(getValue("latitude"));
+    const lng = parseFloat(getValue("longitude"));
 
     if (isNaN(lat) || isNaN(lng)) {
       Utils.showNotification("Selecione uma localização no mapa", "warning");
       return;
     }
 
-    // Preparar dados
     const locationData = {
-      titulo: document.getElementById("titulo").value.trim(),
-      descricao: document.getElementById("descricao").value.trim(),
-      endereco: document.getElementById("endereco").value.trim(),
-      categoria: document.getElementById("categoria").value,
+      titulo: getValue("titulo"),
+      descricao: getValue("descricao"),
+      endereco: getValue("endereco"),
+      categoria: getValue("categoria"),
       latitude: lat,
       longitude: lng,
       contato: {
-        telefone: "",
-        email: "",
-        site: "",
+        telefone: getValue("telefone"),
+        email: getValue("email"),
+        site: getValue("site"),
       },
-      horario_funcionamento: "",
-      publico_alvo: document.getElementById("publicoAlvo").value.trim(),
-      profissionais: document.getElementById("profissionais").value.trim(),
+      horario_funcionamento: getValue("horario"),
+      publico_alvo: getValue("publicoAlvo"),
+      profissionais: getValue("profissionais"),
+      responsavel: getValue("responsavel"),
     };
 
-    // Verificar se é edição
     const isEdit = form.dataset.editId;
     const locationId = isEdit || null;
 
-    // Mostrar loading
-    const submitBtn = document.getElementById("submitBtn");
-    const originalText = submitBtn.innerHTML;
-    submitBtn.disabled = true;
-    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando...';
-
-    let existingImages = [];
-
-    if (isEdit) {
-      const previewItems = document.querySelectorAll(
-        "#imagePreview .preview-item",
-      );
-      previewItems.forEach((item) => {
-        const img = item.querySelector("img");
-        if (img && img.src) {
-          existingImages.push(img.src);
-        }
-      });
-
-      const removedList = document.getElementById("removedImages");
-      if (removedList) {
-        const removed = JSON.parse(removedList.value || "[]");
-        for (const url of removed) {
-          try {
-            await API.deleteImage(url);
-            Logger.info(`Imagem removida: ${url}`);
-          } catch (e) {
-            Logger.warn(`Erro ao remover imagem ${url}`, e);
-          }
-        }
+    // Bloqueia título duplicado (exceto o próprio registro em edição)
+    if (locationData.titulo) {
+      const existente = await API.findByTitle(locationData.titulo);
+      if (existente && existente.id !== locationId) {
+        Utils.showNotification(
+          `Já existe uma ação chamada "${existente.titulo}". Escolha outro nome.`,
+          "error",
+          5000,
+        );
+        return;
       }
     }
 
+    const submitBtn = document.getElementById("submitBtn");
+    const originalText = submitBtn.innerHTML;
+    handleSubmit._inFlight = true;
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando...';
+
+    // ===== Montar listas finais de imagens =====
+    const previewContainer = document.getElementById("imagePreview");
+    const existingImages = [];
+    if (previewContainer) {
+      previewContainer.querySelectorAll(".preview-item").forEach((item) => {
+        const url = item.dataset.existingUrl;
+        if (url && /^https?:\/\//i.test(url)) {
+          existingImages.push(url);
+        }
+      });
+    }
+    const filesToUpload = window.uploadFiles || [];
+
+    Logger.info("Imagens no save:", {
+      existentesMantidas: existingImages.length,
+      novasParaUpload: filesToUpload.length,
+      existentesParaRemover: (window.removedImageUrls || []).length,
+    });
+
+    // 1) Salvar/atualizar Firestore + subir novas imagens
     const result = await API.saveLocation(
       locationData,
       locationId,
-      window.uploadFiles || [],
+      filesToUpload,
       existingImages,
     );
+
+    // 2) Só depois de persistir, remover do Storage as descartadas
+    if (isEdit && window.removedImageUrls && window.removedImageUrls.length > 0) {
+      for (const url of window.removedImageUrls) {
+        try {
+          await API.deleteImage(url);
+          Logger.info(`Imagem removida do Storage: ${url}`);
+        } catch (err) {
+          Logger.warn(`Erro ao remover imagem do Storage: ${url}`, err);
+        }
+      }
+      window.removedImageUrls = [];
+    }
 
     if (isEdit) {
       Utils.showNotification("Localização atualizada com sucesso!", "success");
@@ -468,7 +500,10 @@ async function handleSubmit(e) {
 
     Logger.info("Localização salva com sucesso", result);
 
-    // Redirecionar
+    // Limpeza
+    window.uploadFiles = [];
+    if (previewContainer) previewContainer.innerHTML = "";
+
     setTimeout(() => {
       window.location.href = `detalhes.html?id=${result.id}`;
     }, 1500);
@@ -476,16 +511,18 @@ async function handleSubmit(e) {
     Logger.error("Erro ao salvar localização", error);
     Utils.showNotification("Erro ao salvar. Tente novamente.", "error");
 
-    // Restaurar botão
     const submitBtn = document.getElementById("submitBtn");
-    submitBtn.disabled = false;
-    submitBtn.innerHTML = '<i class="fas fa-save"></i> Salvar';
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = '<i class="fas fa-save"></i> Salvar';
+    }
+  } finally {
+    handleSubmit._inFlight = false;
   }
 }
 
-// ===== FUNÇÕES AUXILIARES =====
+// ===== AUXILIARES =====
 function showNotification(message, type = "info") {
-  // Usa a função global
   if (window.Utils && Utils.showNotification) {
     Utils.showNotification(message, type);
   } else {
