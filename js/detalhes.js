@@ -66,4 +66,170 @@ async function verificarSenha(acao) {
     var senhaCorreta = window.APP_CONFIG?.adminPassword || "pertencer2024";
     var senhaDigitada = prompt("🔒 Para " + acao + ", digite a senha de administrador:", "");
     if (senhaDigitada === null) {
-      Utils.showNotification("Operacao cancelada pelo
+      Utils.showNotification("Operacao cancelada pelo usuario.", "info");
+      resolve(false);
+      return;
+    }
+    if (senhaDigitada === senhaCorreta) resolve(true);
+    else {
+      Utils.showNotification("❌ Senha incorreta! Tente novamente.", "error", 3000);
+      resolve(false);
+    }
+  });
+}
+
+function populateDetails(location) {
+  document.getElementById("detailTitulo").textContent = location.titulo || "Sem titulo";
+
+  var category = null;
+  if (window.MapaApp && window.MapaApp.categories) {
+    for (var i = 0; i < window.MapaApp.categories.length; i++) {
+      if (window.MapaApp.categories[i].id === location.categoria) {
+        category = window.MapaApp.categories[i];
+        break;
+      }
+    }
+  }
+
+  var categoryName = category ? category.nome : location.categoria;
+  var categoryColor = location.cor_pin || (category ? category.cor : "#3498db");
+  var categoryIcon = category ? category.icone : "📍";
+
+  var badge = document.getElementById("detailCategoria");
+  badge.textContent = categoryIcon + " " + categoryName;
+  badge.style.backgroundColor = categoryColor;
+
+  document.getElementById("detailDescricao").textContent = location.descricao || "Sem descricao";
+  document.getElementById("detailEndereco").textContent = location.endereco || "Nao informado";
+  document.getElementById("detailPublicoAlvo").textContent = location.publico_alvo || "Nao informado";
+  document.getElementById("detailProfissionais").textContent = location.profissionais || "Nao informado";
+  document.getElementById("detailHorario").textContent = location.horario_funcionamento || "Nao informado";
+  document.getElementById("detailTelefone").textContent = location.contato?.telefone || "Nao informado";
+  document.getElementById("detailEmail").textContent = location.contato?.email || "Nao informado";
+  document.getElementById("detailSite").textContent = location.contato?.site || "Nao informado";
+
+  if (location.data_criacao) {
+    var data = location.data_criacao.toDate ? location.data_criacao.toDate() : location.data_criacao;
+    document.getElementById("detailDataCriacao").textContent = Utils.formatDate(data);
+  } else {
+    document.getElementById("detailDataCriacao").textContent = "Nao informado";
+  }
+
+  if (location.imagens && location.imagens.length > 0) {
+    setupGallery(location.imagens);
+  } else {
+    document.getElementById("galleryContainer").innerHTML =
+      '<div class="no-images"><i class="fas fa-image"></i><p>Nenhuma imagem disponivel</p></div>';
+  }
+
+  setupDetailMap(location);
+}
+
+function setupGallery(images) {
+  var mainImage = document.getElementById("mainImage");
+  var thumbnails = document.getElementById("galleryThumbnails");
+  if (!mainImage || !thumbnails) return;
+
+  mainImage.src = images[0];
+  mainImage.onerror = function () { this.onerror = null; this.src = PLACEHOLDER_IMG; };
+  mainImage.alt = "Imagem principal";
+
+  thumbnails.innerHTML = "";
+
+  for (var i = 0; i < images.length; i++) {
+    var url = images[i];
+    var img = document.createElement("img");
+    img.src = url;
+    img.onerror = function () { this.onerror = null; this.src = PLACEHOLDER_IMG; };
+    img.alt = "Imagem " + (i + 1);
+    img.className = i === 0 ? "active" : "";
+    img.dataset.index = i;
+
+    img.addEventListener("click", function () {
+      var clickedImg = this;
+      mainImage.src = clickedImg.src;
+      var allThumbs = document.querySelectorAll("#galleryThumbnails img");
+      for (var j = 0; j < allThumbs.length; j++) allThumbs[j].classList.remove("active");
+      clickedImg.classList.add("active");
+    });
+
+    thumbnails.appendChild(img);
+  }
+}
+
+function setupDetailMap(location) {
+  var mapElement = document.getElementById("detailMap");
+  if (!mapElement) return;
+
+  var map = L.map(mapElement, {
+    center: [location.latitude, location.longitude],
+    zoom: 15,
+    zoomControl: true,
+  });
+
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  }).addTo(map);
+
+  var categoryColor = location.cor_pin || "#3498db";
+  var categoryIcon = "📍";
+
+  var icon = L.divIcon({
+    className: "detail-marker",
+    html: '<div style="background-color:' + categoryColor +
+      ';width:40px;height:40px;border-radius:50%;display:flex;align-items:center;' +
+      'justify-content:center;border:3px solid white;box-shadow:0 2px 10px rgba(0,0,0,0.3);' +
+      'font-size:20px;color:white;">' + categoryIcon + "</div>",
+    iconSize: [40, 40],
+    iconAnchor: [20, 20],
+  });
+
+  L.marker([location.latitude, location.longitude], { icon: icon })
+    .addTo(map)
+    .bindPopup("<strong>" + Utils.sanitizeHTML(location.titulo) + "</strong>")
+    .openPopup();
+}
+
+function setupDetailEvents(location) {
+  var editBtn = document.getElementById("editBtn");
+  if (editBtn) {
+    editBtn.addEventListener("click", async function () {
+      var senhaOk = await verificarSenha("editar esta acao");
+      if (senhaOk) window.location.href = "cadastro.html?id=" + location.id;
+    });
+  }
+
+  var deleteBtn = document.getElementById("deleteBtn");
+  if (deleteBtn) {
+    deleteBtn.addEventListener("click", async function () {
+      var senhaOk = await verificarSenha("excluir esta acao");
+      if (!senhaOk) return;
+
+      if (confirm('Tem certeza que deseja excluir "' + location.titulo + '"? Esta acao nao pode ser desfeita.')) {
+        try {
+          deleteBtn.disabled = true;
+          deleteBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Excluindo...';
+          await API.delete(location.id);
+          Utils.showNotification("Localizacao excluida com sucesso!", "success");
+          setTimeout(function () { window.location.href = "index.html"; }, 1500);
+        } catch (error) {
+          Logger.error("Erro ao excluir localizacao", error);
+          Utils.showNotification("Erro ao excluir localizacao", "error");
+          deleteBtn.disabled = false;
+          deleteBtn.innerHTML = '<i class="fas fa-trash"></i> Excluir';
+        }
+      }
+    });
+  }
+}
+
+var style = document.createElement("style");
+style.textContent =
+  ".error-state{text-align:center;padding:60px 20px}" +
+  ".error-state i{font-size:48px;color:#e74c3c;margin-bottom:20px}" +
+  ".error-state h2{color:#2c3e50;margin-bottom:10px}" +
+  ".error-state p{color:#7f8c8d;margin-bottom:20px}" +
+  ".no-images{text-align:center;padding:40px;background-color:#f8f9fa;border-radius:8px}" +
+  ".no-images i{font-size:48px;color:#bdc3c7;margin-bottom:10px}" +
+  ".no-images p{color:#95a5a6}";
+document.head.appendChild(style);
