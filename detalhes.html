@@ -5,14 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Detalhes - Mapa da Inclusão</title>
 
-    <link
-      rel="stylesheet"
-      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-    />
-    <link
-      rel="stylesheet"
-      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
-    />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
     <link rel="stylesheet" href="css/style.css" />
   </head>
   <body class="scrollable-page">
@@ -23,22 +17,12 @@
           <span>Mapa da Inclusão</span>
           <small>Iguatu/CE</small>
         </div>
-        <button class="nav-toggle" id="navToggle">
-          <i class="fas fa-bars"></i>
-        </button>
+        <button class="nav-toggle" id="navToggle"><i class="fas fa-bars"></i></button>
         <ul class="nav-menu" id="navMenu">
-          <li>
-            <a href="index.html"><i class="fas fa-map"></i> Mapa</a>
-          </li>
-          <li>
-            <a href="admin.html"><i class="fas fa-list"></i> Ações</a>
-          </li>
-          <li>
-            <a href="cadastro.html"><i class="fas fa-plus-circle"></i> Cadastrar</a>
-          </li>
-          <li>
-            <a href="configuracao.html"><i class="fas fa-cog"></i> Configurações</a>
-          </li>
+          <li><a href="index.html"><i class="fas fa-map"></i> Mapa</a></li>
+          <li><a href="admin.html"><i class="fas fa-list"></i> Ações</a></li>
+          <li><a href="cadastro.html"><i class="fas fa-plus-circle"></i> Cadastrar</a></li>
+          <li><a href="configuracao.html"><i class="fas fa-cog"></i> Configurações</a></li>
         </ul>
       </div>
     </nav>
@@ -56,16 +40,10 @@
 
         <div id="detailsContentInner" style="display: none">
           <div class="details-header">
-            <button onclick="history.back()" class="btn btn-secondary">
-              <i class="fas fa-arrow-left"></i> Voltar
-            </button>
+            <button onclick="history.back()" class="btn btn-secondary"><i class="fas fa-arrow-left"></i> Voltar</button>
             <div class="details-actions">
-              <button id="editBtn" class="btn btn-primary">
-                <i class="fas fa-edit"></i> Editar
-              </button>
-              <button id="deleteBtn" class="btn btn-danger">
-                <i class="fas fa-trash"></i> Excluir
-              </button>
+              <button id="editBtn" class="btn btn-primary"><i class="fas fa-edit"></i> Editar</button>
+              <button id="deleteBtn" class="btn btn-danger"><i class="fas fa-trash"></i> Excluir</button>
             </div>
           </div>
 
@@ -82,62 +60,14 @@
           </div>
 
           <div class="details-info-grid">
-            <div class="info-item">
-              <i class="fas fa-map-pin"></i>
-              <div>
-                <label>Endereço</label>
-                <p id="detailEndereco"></p>
-              </div>
-            </div>
-            <div class="info-item">
-              <i class="fas fa-clock"></i>
-              <div>
-                <label>Horário de Funcionamento</label>
-                <p id="detailHorario"></p>
-              </div>
-            </div>
-            <div class="info-item">
-              <i class="fas fa-users"></i>
-              <div>
-                <label>Público-alvo</label>
-                <p id="detailPublicoAlvo"></p>
-              </div>
-            </div>
-            <div class="info-item">
-              <i class="fas fa-user-md"></i>
-              <div>
-                <label>Profissionais</label>
-                <p id="detailProfissionais"></p>
-              </div>
-            </div>
-            <div class="info-item">
-              <i class="fas fa-phone"></i>
-              <div>
-                <label>Telefone</label>
-                <p id="detailTelefone"></p>
-              </div>
-            </div>
-            <div class="info-item">
-              <i class="fas fa-envelope"></i>
-              <div>
-                <label>Email</label>
-                <p id="detailEmail"></p>
-              </div>
-            </div>
-            <div class="info-item">
-              <i class="fas fa-globe"></i>
-              <div>
-                <label>Site</label>
-                <p id="detailSite"></p>
-              </div>
-            </div>
-            <div class="info-item">
-              <i class="fas fa-calendar"></i>
-              <div>
-                <label>Data de Criação</label>
-                <p id="detailDataCriacao"></p>
-              </div>
-            </div>
+            <div class="info-item"><i class="fas fa-map-pin"></i><div><label>Endereço</label><p id="detailEndereco"></p></div></div>
+            <div class="info-item"><i class="fas fa-clock"></i><div><label>Horário de Funcionamento</label><p id="detailHorario"></p></div></div>
+            <div class="info-item"><i class="fas fa-users"></i><div><label>Público-alvo</label><p id="detailPublicoAlvo"></p></div></div>
+            <div class="info-item"><i class="fas fa-user-md"></i><div><label>Profissionais</label><p id="detailProfissionais"></p></div></div>
+            <div class="info-item"><i class="fas fa-phone"></i><div><label>Telefone</label><p id="detailTelefone"></p></div></div>
+            <div class="info-item"><i class="fas fa-envelope"></i><div><label>Email</label><p id="detailEmail"></p></div></div>
+            <div class="info-item"><i class="fas fa-globe"></i><div><label>Site</label><p id="detailSite"></p></div></div>
+            <div class="info-item"><i class="fas fa-calendar"></i><div><label>Data de Criação</label><p id="detailDataCriacao"></p></div></div>
           </div>
 
           <div class="details-description">
