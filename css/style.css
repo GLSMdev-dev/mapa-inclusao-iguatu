@@ -477,7 +477,6 @@ body.modal-open { overflow: hidden; }
   .admin-cards-grid { grid-template-columns: 1fr; }
 }
 
-/* ===== TOOLTIP DO MAPA (hover) — tamanho intermediário ===== */
 /* ===== TOOLTIP DO MAPA (hover) — tamanho triplicado ===== */
 .leaflet-tooltip.tooltip-pertense,
 .tooltip-pertense {
