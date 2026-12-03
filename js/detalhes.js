@@ -2,7 +2,8 @@
  * Detalhes - Projeto PertenSer
  * Versão: 1.3.0
  * - Preenche todos os campos: telefone, email, site, horário, responsável
- * - Oculta info-item quando o valor está vazio (evita "Não informado" em campos não usados)
+ * - Oculta info-item quando o valor está vazio
+ * - Usa template literals (backtick) para renderizar imagens corretamente
  */
 
 let currentLocation = null;
@@ -78,9 +79,6 @@ async function verificarSenha(acao) {
   });
 }
 
-/**
- * Define o texto do elemento e oculta o info-item pai se o valor for vazio.
- */
 function setInfoField(id, value, fallback) {
   var el = document.getElementById(id);
   if (!el) return;
@@ -121,15 +119,12 @@ function populateDetails(location) {
   badge.textContent = categoryIcon + " " + categoryName;
   badge.style.backgroundColor = categoryColor;
 
-  // Descrição (sempre mostra, com fallback)
   document.getElementById("detailDescricao").textContent = location.descricao || "Sem descricao";
 
-  // Endereço e público-alvo sempre aparecem (com fallback "Nao informado")
   setInfoField("detailEndereco", location.endereco, "Nao informado");
   setInfoField("detailPublicoAlvo", location.publico_alvo, "Nao informado");
   setInfoField("detailProfissionais", location.profissionais, "Nao informado");
 
-  // Campos opcionais: se vazios, o bloco é ocultado (não mostra "Não informado")
   setInfoField("detailHorario", location.horario_funcionamento, null);
   setInfoField("detailResponsavel", location.responsavel, null);
   setInfoField("detailTelefone", location.contato && location.contato.telefone, null);
