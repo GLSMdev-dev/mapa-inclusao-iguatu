@@ -1,7 +1,8 @@
 /**
  * Detalhes - Projeto PertenSer
- * Versão: 1.2.0
- * - Preenche telefone, email, site, horário e responsável
+ * Versão: 1.3.0
+ * - Preenche todos os campos: telefone, email, site, horário, responsável
+ * - Oculta info-item quando o valor está vazio (evita "Não informado" em campos não usados)
  */
 
 let currentLocation = null;
@@ -43,7 +44,6 @@ async function loadDetails(id) {
     document.getElementById("detailsContentInner").style.display = "none";
 
     currentLocation = await API.getById(id);
-
     if (!currentLocation) throw new Error("Localizacao nao encontrada");
 
     populateDetails(currentLocation);
@@ -78,6 +78,28 @@ async function verificarSenha(acao) {
   });
 }
 
+/**
+ * Define o texto do elemento e oculta o info-item pai se o valor for vazio.
+ */
+function setInfoField(id, value, fallback) {
+  var el = document.getElementById(id);
+  if (!el) return;
+  var parent = el.closest(".info-item");
+  var v = (value === undefined || value === null) ? "" : String(value).trim();
+  if (!v) {
+    if (fallback) {
+      el.textContent = fallback;
+      if (parent) parent.style.display = "";
+    } else {
+      el.textContent = "";
+      if (parent) parent.style.display = "none";
+    }
+  } else {
+    el.textContent = v;
+    if (parent) parent.style.display = "";
+  }
+}
+
 function populateDetails(location) {
   document.getElementById("detailTitulo").textContent = location.titulo || "Sem titulo";
 
@@ -99,14 +121,20 @@ function populateDetails(location) {
   badge.textContent = categoryIcon + " " + categoryName;
   badge.style.backgroundColor = categoryColor;
 
+  // Descrição (sempre mostra, com fallback)
   document.getElementById("detailDescricao").textContent = location.descricao || "Sem descricao";
-  document.getElementById("detailEndereco").textContent = location.endereco || "Nao informado";
-  document.getElementById("detailPublicoAlvo").textContent = location.publico_alvo || "Nao informado";
-  document.getElementById("detailProfissionais").textContent = location.profissionais || "Nao informado";
-  document.getElementById("detailHorario").textContent = location.horario_funcionamento || "Nao informado";
-  document.getElementById("detailTelefone").textContent = location.contato?.telefone || "Nao informado";
-  document.getElementById("detailEmail").textContent = location.contato?.email || "Nao informado";
-  document.getElementById("detailSite").textContent = location.contato?.site || "Nao informado";
+
+  // Endereço e público-alvo sempre aparecem (com fallback "Nao informado")
+  setInfoField("detailEndereco", location.endereco, "Nao informado");
+  setInfoField("detailPublicoAlvo", location.publico_alvo, "Nao informado");
+  setInfoField("detailProfissionais", location.profissionais, "Nao informado");
+
+  // Campos opcionais: se vazios, o bloco é ocultado (não mostra "Não informado")
+  setInfoField("detailHorario", location.horario_funcionamento, null);
+  setInfoField("detailResponsavel", location.responsavel, null);
+  setInfoField("detailTelefone", location.contato && location.contato.telefone, null);
+  setInfoField("detailEmail", location.contato && location.contato.email, null);
+  setInfoField("detailSite", location.contato && location.contato.site, null);
 
   if (location.data_criacao) {
     var data = location.data_criacao.toDate ? location.data_criacao.toDate() : location.data_criacao;
