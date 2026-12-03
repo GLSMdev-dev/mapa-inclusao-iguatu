@@ -477,21 +477,21 @@ body.modal-open { overflow: hidden; }
   .admin-cards-grid { grid-template-columns: 1fr; }
 }
 
-/* ===== TOOLTIP DO MAPA (hover) — CORREÇÃO: reduzir tamanho ===== */
+/* ===== TOOLTIP DO MAPA (hover) — tamanho intermediário ===== */
 .leaflet-tooltip.tooltip-pertense,
 .tooltip-pertense {
   background: white;
   border: 1px solid var(--gray-300);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
-  padding: 8px 10px;
-  max-width: 200px;
-  min-width: 120px;
+  padding: 10px 12px;
+  max-width: 260px;
+  min-width: 180px;
   white-space: normal;
   font-family: var(--font-family);
   color: var(--gray-800);
-  font-size: 12px;
-  line-height: 1.35;
+  font-size: 13px;
+  line-height: 1.4;
   pointer-events: none;
 }
 
@@ -507,19 +507,19 @@ body.modal-open { overflow: hidden; }
 
 .tooltip-pertense .tooltip-title {
   display: block;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--primary);
-  margin-bottom: 2px;
+  margin-bottom: 4px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .tooltip-pertense .tooltip-desc {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--gray-600);
-  margin: 0;
+  margin: 0 0 6px 0;
   white-space: normal;
   overflow: hidden;
   display: -webkit-box;
@@ -530,14 +530,14 @@ body.modal-open { overflow: hidden; }
 
 .tooltip-pertense .tooltip-img {
   width: 100%;
-  max-height: 90px;
+  max-height: 140px;
   object-fit: cover;
   border-radius: 6px;
-  margin-top: 6px;
+  margin-top: 4px;
   display: block;
 }
 
-/* Esconde a imagem em telas pequenas para não poluir */
 @media (max-width: 640px) {
-  .tooltip-pertense .tooltip-img { display: none; }
+  .tooltip-pertense .tooltip-img { max-height: 100px; }
+  .tooltip-pertense { max-width: 220px; min-width: 150px; }
 }
