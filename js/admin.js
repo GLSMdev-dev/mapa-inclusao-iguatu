@@ -1,163 +1,162 @@
 /**
- * Admin - Projeto PertenSer
- * Versão: 1.1.0
- * - Sem template literals (usa DOM API) para evitar 404 de ${...}
- * - Listagem, busca, seleção múltipla e exclusão em grupo
- * - Limpeza automática de duplicatas
+ * Mapa - Mapa da Inclusão
+ * Versão: 1.2.0
+ * - Sem template literals (usa concatenação) para evitar 404 de ${...}
+ * - Tooltip com imagem controlada por CSS
  */
 
-const ADMIN_STATE = {
-  locations: [],
-  categories: [],
-  selected: new Set(),
-  isDeleting: false,
-};
-
-var PLACEHOLDER_IMG_ADMIN =
-  "data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='300'%3E%3Crect fill='%230d2b45' width='400' height='300'/%3E%3Ctext fill='%23F4C542' font-family='Arial' font-size='24' x='50%25' y='50%25' text-anchor='middle' dominant-baseline='middle'%3ESem Imagem%3C/text%3E%3C/svg%3E";
-
-document.addEventListener("DOMContentLoaded", async function () {
-  Logger.info("Iniciando página de administração...");
-  try {
-    if (!window.FIREBASE_CONFIG) throw new Error("Firebase não configurado");
-    API.init(window.FIREBASE_CONFIG);
-    ADMIN_STATE.categories = await API.createDefaultCategories();
-    setupAdminEvents();
-    await loadAdminData();
-    await deduplicateLocations();
-    Logger.info("Página de administração pronta");
-  } catch (error) {
-    Logger.error("Erro ao iniciar administração", error);
-    Utils.showNotification("Erro ao carregar a página. Recarregue.", "error");
-    var loading = document.getElementById("adminLoading");
-    if (loading) loading.style.display = "none";
+class MapaAppClass {
+  constructor() {
+    this.map = null;
+    this.markersLayer = null;
+    this.categories = [];
+    this.onMarkerClick = null;
+    this.onLocationClick = null;
+    this.selectedMarker = null;
+    this.defaultCenter = [-6.3616, -39.2925];
+    this.defaultZoom = 14;
   }
-});
 
-function setupAdminEvents() {
-  var searchInput = document.getElementById("adminSearch");
-  if (searchInput) searchInput.addEventListener("input", Utils.debounce(function () { renderAdminList(); }, 300));
+  setCategories(categories) { this.categories = categories || []; }
 
-  var selectAllBtn = document.getElementById("selectAllBtn");
-  if (selectAllBtn) {
-    selectAllBtn.addEventListener("click", function () {
-      var visible = getFilteredLocations();
-      var allSelected = visible.length > 0 && visible.every(function (l) { return ADMIN_STATE.selected.has(l.id); });
-      if (allSelected) visible.forEach(function (l) { ADMIN_STATE.selected.delete(l.id); });
-      else visible.forEach(function (l) { ADMIN_STATE.selected.add(l.id); });
-      renderAdminList();
+  getCategoryColor(categoryId) {
+    for (var i = 0; i < this.categories.length; i++) {
+      if (this.categories[i].id === categoryId) return this.categories[i].cor;
+    }
+    return "#3498db";
+  }
+
+  getCategoryIcon(categoryId) {
+    for (var i = 0; i < this.categories.length; i++) {
+      if (this.categories[i].id === categoryId) return this.categories[i].icone;
+    }
+    return "📍";
+  }
+
+  init(mapElement, options) {
+    options = options || {};
+    if (!mapElement) throw new Error("Elemento do mapa não encontrado");
+    var center = options.center || this.defaultCenter;
+    var zoom = options.zoom || this.defaultZoom;
+    if (!window.L) throw new Error("Leaflet não está carregado");
+    if (this.map) this.map.remove();
+
+    this.map = L.map(mapElement, { center: center, zoom: zoom, zoomControl: true });
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    }).addTo(this.map);
+
+    this.markersLayer = L.layerGroup().addTo(this.map);
+
+    var self = this;
+    this.map.on("click", function (event) {
+      if (self.onLocationClick) self.onLocationClick({ lat: event.latlng.lat, lng: event.latlng.lng });
+    });
+
+    return this.map;
+  }
+
+  centerOn(lat, lng, zoom) {
+    if (this.map) this.map.setView([lat, lng], zoom || this.defaultZoom);
+  }
+
+  clearMarkers() {
+    if (this.markersLayer) this.markersLayer.clearLayers();
+    this.selectedMarker = null;
+  }
+
+  addMarkers(locations, options) {
+    options = options || {};
+    this.clearMarkers();
+    if (!locations || !locations.length) {
+      if (options.fitBounds !== false) this.centerOn(this.defaultCenter[0], this.defaultCenter[1], this.defaultZoom);
+      return [];
+    }
+
+    var self = this;
+    var markers = [];
+
+    locations.forEach(function (location) {
+      var lat = Number(location.latitude);
+      var lng = Number(location.longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+      var color = location.cor_pin || self.getCategoryColor(location.categoria);
+      var icon = self.getCategoryIcon(location.categoria);
+
+      var markerIcon = L.divIcon({
+        className: "map-marker",
+        html:
+          '<div style="background-color: ' + color + ";width: 32px;height: 32px;border-radius: 50%;" +
+          "display: flex;align-items: center;justify-content: center;border: 3px solid white;" +
+          'box-shadow: 0 2px 8px rgba(0,0,0,0.3);font-size: 16px;color: white;">' + icon + "</div>",
+        iconSize: [32, 32],
+        iconAnchor: [16, 16],
+      });
+
+      var marker = L.marker([lat, lng], { icon: markerIcon }).addTo(self.markersLayer);
+
+      var firstImage = location.imagens && location.imagens.length ? location.imagens[0] : "";
+      var titulo = Utils.sanitizeHTML(location.titulo || "Localização");
+      var descricao = Utils.sanitizeHTML(Utils.truncateText(location.descricao || "", 70));
+
+      var tooltipHtml =
+        '<div class="tooltip-custom">' +
+          '<strong class="tooltip-title">' + titulo + "</strong>" +
+          '<p class="tooltip-desc">' + descricao + "</p>" +
+          (firstImage ? '<img src="' + firstImage + '" alt="Foto" class="tooltip-img">' : "") +
+        "</div>";
+
+      marker.bindTooltip(tooltipHtml, {
+        sticky: true,
+        direction: "top",
+        className: "tooltip-pertense",
+        opacity: 1,
+        maxWidth: 780,
+      });
+
+      marker.bindPopup("<strong>" + titulo + "</strong>");
+      marker.on("click", function () { if (self.onMarkerClick) self.onMarkerClick(location); });
+
+      markers.push(marker);
+    });
+
+    if (options.fitBounds !== false && markers.length > 0) {
+      var group = L.featureGroup(markers);
+      this.map.fitBounds(group.getBounds().pad(0.2));
+    }
+
+    return markers;
+  }
+
+  addSelectMarker(lat, lng) {
+    if (!this.map) return;
+    if (this.selectedMarker) this.selectedMarker.remove();
+
+    var markerIcon = L.divIcon({
+      className: "select-marker",
+      html:
+        '<div style="background-color: #e74c3c;width: 34px;height: 34px;border-radius: 50%;' +
+        "display: flex;align-items: center;justify-content: center;border: 3px solid white;" +
+        'box-shadow: 0 2px 8px rgba(0,0,0,0.3);font-size: 16px;color: white;">📍</div>',
+      iconSize: [34, 34],
+      iconAnchor: [17, 17],
+    });
+
+    this.selectedMarker = L.marker([lat, lng], { icon: markerIcon }).addTo(this.markersLayer);
+    this.selectedMarker.bindTooltip("Local selecionado para nova ação", { sticky: true, direction: "top" });
+    this.centerOn(lat, lng, 16);
+  }
+
+  async getUserLocation() {
+    return new Promise(function (resolve, reject) {
+      if (!navigator.geolocation) { reject(new Error("Geolocalização não suportada")); return; }
+      navigator.geolocation.getCurrentPosition(
+        function (position) { resolve({ lat: position.coords.latitude, lng: position.coords.longitude }); },
+        function (error) { reject(error); }
+      );
     });
   }
-
-  var deleteSelectedBtn = document.getElementById("deleteSelectedBtn");
-  if (deleteSelectedBtn) {
-    deleteSelectedBtn.addEventListener("click", async function () {
-      var ids = Array.from(ADMIN_STATE.selected);
-      if (ids.length === 0) { Utils.showNotification("Nenhuma ação selecionada", "warning"); return; }
-      await deleteMultiple(ids);
-    });
-  }
-
-  var navToggle = document.getElementById("navToggle");
-  var navMenu = document.getElementById("navMenu");
-  if (navToggle && navMenu) {
-    navToggle.addEventListener("click", function () {
-      navMenu.classList.toggle("active");
-      var icon = navToggle.querySelector("i");
-      if (icon) icon.className = navMenu.classList.contains("active") ? "fas fa-times" : "fas fa-bars";
-    });
-  }
 }
 
-async function loadAdminData() {
-  var loading = document.getElementById("adminLoading");
-  var list = document.getElementById("adminList");
-  var empty = document.getElementById("adminEmpty");
-  if (loading) loading.style.display = "flex";
-  if (list) list.style.display = "none";
-  if (empty) empty.style.display = "none";
-
-  try {
-    ADMIN_STATE.locations = await API.getAll();
-    ADMIN_STATE.selected.clear();
-    if (loading) loading.style.display = "none";
-    renderAdminList();
-  } catch (error) {
-    Logger.error("Erro ao carregar ações", error);
-    if (loading) loading.style.display = "none";
-    Utils.showNotification("Erro ao carregar ações", "error");
-  }
-}
-
-function getFilteredLocations() {
-  var input = document.getElementById("adminSearch");
-  var term = (input ? input.value : "").trim().toLowerCase();
-  if (!term) return ADMIN_STATE.locations;
-  return ADMIN_STATE.locations.filter(function (l) {
-    var titulo = (l.titulo || "").toLowerCase();
-    var endereco = (l.endereco || "").toLowerCase();
-    var cat = getCategoryName(l.categoria).toLowerCase();
-    return titulo.indexOf(term) !== -1 || endereco.indexOf(term) !== -1 || cat.indexOf(term) !== -1;
-  });
-}
-
-function getCategoryName(catId) {
-  for (var i = 0; i < ADMIN_STATE.categories.length; i++) {
-    if (ADMIN_STATE.categories[i].id === catId) return ADMIN_STATE.categories[i].nome;
-  }
-  return catId || "Sem categoria";
-}
-
-function getCategoryIcon(catId) {
-  for (var i = 0; i < ADMIN_STATE.categories.length; i++) {
-    if (ADMIN_STATE.categories[i].id === catId) return ADMIN_STATE.categories[i].icone;
-  }
-  return "📍";
-}
-
-function getCategoryColor(location) {
-  if (location.cor_pin) return location.cor_pin;
-  for (var i = 0; i < ADMIN_STATE.categories.length; i++) {
-    if (ADMIN_STATE.categories[i].id === location.categoria) return ADMIN_STATE.categories[i].cor;
-  }
-  return "#3498db";
-}
-
-function formatDateSafe(loc) {
-  try {
-    if (!loc.data_criacao) return "—";
-    var d = loc.data_criacao.toDate ? loc.data_criacao.toDate() : loc.data_criacao;
-    return Utils.formatDate(d, "DD/MM/YYYY HH:mm");
-  } catch (e) {
-    return "—";
-  }
-}
-
-function normalizeTitle(titulo) {
-  if (!titulo) return "";
-  return String(titulo).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
-}
-
-function getTimestamp(dataCriacao) {
-  if (!dataCriacao) return 0;
-  try {
-    if (dataCriacao.toDate) return dataCriacao.toDate().getTime();
-    if (typeof dataCriacao === "object" && "seconds" in dataCriacao) return dataCriacao.seconds * 1000;
-    return new Date(dataCriacao).getTime() || 0;
-  } catch (e) {
-    return 0;
-  }
-}
-
-function renderAdminList() {
-  var list = document.getElementById("adminList");
-  var empty = document.getElementById("adminEmpty");
-  var deleteSelectedBtn = document.getElementById("deleteSelectedBtn");
-  var selectedCount = document.getElementById("selectedCount");
-
-  var filtered = getFilteredLocations();
-
-  if (selectedCount) selectedCount.textContent = ADMIN_STATE.selected.size;
-  if (deleteSelectedBtn) deleteSelectedBtn.disabled = ADMIN_STATE.selected.size === 0;
-
-  if (filtered.length === 0
+window.MapaApp = new MapaAppClass();
