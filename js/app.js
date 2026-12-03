@@ -5,6 +5,7 @@
  * - Cadastro rápido do modal inclui Site e Horário
  * - Modal de detalhes exibe telefone, email, site, horário, responsável
  * - Geocoding do endereço prevalece sobre o clique no mapa
+ * - Bloqueio de duplo-clique + verificação de título duplicado
  */
 
 const APP_STATE = {
@@ -41,41 +42,63 @@ document.addEventListener("DOMContentLoaded", async () => {
 function setupEvents() {
   var navToggle = document.getElementById("navToggle");
   var navMenu = document.getElementById("navMenu");
-  if (navToggle && navMenu) navToggle.addEventListener("click", function () { navMenu.classList.toggle("active"); });
+  if (navToggle && navMenu) {
+    navToggle.addEventListener("click", function () {
+      navMenu.classList.toggle("active");
+    });
+  }
 
   var categoryFilter = document.getElementById("categoryFilter");
-  if (categoryFilter) categoryFilter.addEventListener("change", function () { loadData(categoryFilter.value); });
+  if (categoryFilter) {
+    categoryFilter.addEventListener("change", function () {
+      loadData(categoryFilter.value);
+    });
+  }
 
   var searchInput = document.getElementById("searchInput");
   var searchBtn = document.getElementById("searchBtn");
   if (searchInput && searchBtn) {
-    var doSearch = function () { loadData(null, searchInput.value.trim()); };
+    var doSearch = function () {
+      loadData(null, searchInput.value.trim());
+    };
     searchBtn.addEventListener("click", doSearch);
-    searchInput.addEventListener("keyup", function (e) { if (e.key === "Enter") doSearch(); });
+    searchInput.addEventListener("keyup", function (e) {
+      if (e.key === "Enter") doSearch();
+    });
     searchInput.addEventListener("input", Utils.debounce(doSearch, 500));
   }
 
   var openModalBtn = document.getElementById("openRegisterModal");
-  if (openModalBtn) openModalBtn.addEventListener("click", function () { startAddLocationMode(); });
+  if (openModalBtn) {
+    openModalBtn.addEventListener("click", function () {
+      startAddLocationMode();
+    });
+  }
 
   var cancelAddBtn = document.getElementById("cancelAddMode");
-  if (cancelAddBtn) cancelAddBtn.addEventListener("click", function () {
-    exitAddLocationMode();
-    Utils.showNotification("Modo de cadastro cancelado", "info");
-  });
+  if (cancelAddBtn) {
+    cancelAddBtn.addEventListener("click", function () {
+      exitAddLocationMode();
+      Utils.showNotification("Modo de cadastro cancelado", "info");
+    });
+  }
 
   var modal = document.getElementById("registerModal");
   var closeModalBtn = document.getElementById("closeRegisterModal");
   if (modal && closeModalBtn) {
     closeModalBtn.addEventListener("click", closeModal);
-    modal.addEventListener("click", function (event) { if (event.target === modal) closeModal(); });
+    modal.addEventListener("click", function (event) {
+      if (event.target === modal) closeModal();
+    });
   }
 
   var detailsModal = document.getElementById("detailsModal");
   var closeDetailsBtn = document.getElementById("closeDetailsModal");
   if (detailsModal && closeDetailsBtn) {
     closeDetailsBtn.addEventListener("click", closeDetailsModal);
-    detailsModal.addEventListener("click", function (event) { if (event.target === detailsModal) closeDetailsModal(); });
+    detailsModal.addEventListener("click", function (event) {
+      if (event.target === detailsModal) closeDetailsModal();
+    });
   }
 
   var form = document.getElementById("locationFormModal");
@@ -91,13 +114,24 @@ function setupEvents() {
   });
 
   var photoInput = document.getElementById("photoInput");
-  if (photoInput) photoInput.addEventListener("change", function (event) { handleFiles(event.target.files); });
+  if (photoInput) {
+    photoInput.addEventListener("change", function (event) {
+      handleFiles(event.target.files);
+    });
+  }
 
   var dropZone = document.getElementById("dropZoneModal");
   if (dropZone) {
-    dropZone.addEventListener("click", function () { photoInput.click(); });
-    dropZone.addEventListener("dragover", function (event) { event.preventDefault(); dropZone.classList.add("drag-active"); });
-    dropZone.addEventListener("dragleave", function () { dropZone.classList.remove("drag-active"); });
+    dropZone.addEventListener("click", function () {
+      if (photoInput) photoInput.click();
+    });
+    dropZone.addEventListener("dragover", function (event) {
+      event.preventDefault();
+      dropZone.classList.add("drag-active");
+    });
+    dropZone.addEventListener("dragleave", function () {
+      dropZone.classList.remove("drag-active");
+    });
     dropZone.addEventListener("drop", function (event) {
       event.preventDefault();
       dropZone.classList.remove("drag-active");
@@ -106,9 +140,15 @@ function setupEvents() {
   }
 
   var pickLocationHint = document.getElementById("pickLocationHint");
-  if (pickLocationHint) pickLocationHint.addEventListener("click", function () { startAddLocationMode(); });
+  if (pickLocationHint) {
+    pickLocationHint.addEventListener("click", function () {
+      startAddLocationMode();
+    });
+  }
 
-  MapaApp.onMarkerClick = function (location) { openDetailsModal(location); };
+  MapaApp.onMarkerClick = function (location) {
+    openDetailsModal(location);
+  };
 
   MapaApp.onLocationClick = function (latlng) {
     if (!APP_STATE.isAddingLocation) return;
@@ -130,7 +170,9 @@ function setupEvents() {
     exitAddLocationMode();
   };
 
-  window.addEventListener("hashchange", function () { if (window.location.hash === "#cadastrar") openModal(); });
+  window.addEventListener("hashchange", function () {
+    if (window.location.hash === "#cadastrar") openModal();
+  });
 }
 
 function populateCategoryFilter(categories) {
@@ -200,7 +242,9 @@ function closeModal() {
   document.body.classList.remove("modal-open");
   APP_STATE.pendingLocation = null;
   exitAddLocationMode();
-  if (window.location.hash === "#cadastrar") history.replaceState(null, "", window.location.pathname);
+  if (window.location.hash === "#cadastrar") {
+    history.replaceState(null, "", window.location.pathname);
+  }
 }
 
 function openDetailsModal(location) {
@@ -216,7 +260,10 @@ function openDetailsModal(location) {
   if (content) {
     var category = null;
     for (var i = 0; i < MapaApp.categories.length; i++) {
-      if (MapaApp.categories[i].id === location.categoria) { category = MapaApp.categories[i]; break; }
+      if (MapaApp.categories[i].id === location.categoria) {
+        category = MapaApp.categories[i];
+        break;
+      }
     }
     var categoryName = category ? category.nome : location.categoria;
     var categoryColor = location.cor_pin || (category ? category.cor : "#3498db");
@@ -360,10 +407,12 @@ function handleFiles(files) {
     reader.onload = function (event) {
       var div = document.createElement("div");
       div.className = "preview-item";
+
       var img = document.createElement("img");
       img.src = event.target.result;
       img.alt = file.name;
       div.appendChild(img);
+
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "remove-image";
@@ -372,6 +421,7 @@ function handleFiles(files) {
       icon.className = "fas fa-times";
       btn.appendChild(icon);
       div.appendChild(btn);
+
       previewContainer.appendChild(div);
     };
     reader.readAsDataURL(file);
@@ -384,13 +434,20 @@ function handleFiles(files) {
 async function handleSubmit(event) {
   event.preventDefault();
   Logger.info("Submetendo ação inclusiva...");
-  if (handleSubmit._inFlight) { Logger.warn("Envio já em andamento"); return; }
+  if (handleSubmit._inFlight) {
+    Logger.warn("Envio já em andamento");
+    return;
+  }
 
   var form = event.target;
   var isValid = true;
   form.querySelectorAll("[required]").forEach(function (field) {
-    if (!field.value.trim()) { isValid = false; field.style.borderColor = "#e74c3c"; }
-    else field.style.borderColor = "#bdc3c7";
+    if (!field.value.trim()) {
+      isValid = false;
+      field.style.borderColor = "#e74c3c";
+    } else {
+      field.style.borderColor = "#bdc3c7";
+    }
   });
 
   var enderecoInformado = document.getElementById("address").value.trim();
@@ -417,7 +474,8 @@ async function handleSubmit(event) {
       try {
         var geo = await Utils.geocode(enderecoInformado);
         if (geo && Number.isFinite(geo.lat) && Number.isFinite(geo.lng)) {
-          lat = geo.lat; lng = geo.lng;
+          lat = geo.lat;
+          lng = geo.lng;
           Logger.info("Endereço resolvido via geocoding", geo);
         } else {
           Logger.warn("Geocoding não encontrou o endereço. Usando clique no mapa.");
@@ -488,8 +546,11 @@ async function loadData(category, search) {
     if (category && category !== "all") filters.categoria = category;
 
     var locations;
-    if (search && search.trim()) locations = await API.search(search.trim(), filters);
-    else locations = await API.getAll(filters);
+    if (search && search.trim()) {
+      locations = await API.search(search.trim(), filters);
+    } else {
+      locations = await API.getAll(filters);
+    }
 
     MapaApp.addMarkers(locations, { fitBounds: true });
     updateLocationsList(locations);
@@ -528,7 +589,10 @@ function updateLocationsList(locations) {
   locations.forEach(function (location) {
     var category = null;
     for (var i = 0; i < MapaApp.categories.length; i++) {
-      if (MapaApp.categories[i].id === location.categoria) { category = MapaApp.categories[i]; break; }
+      if (MapaApp.categories[i].id === location.categoria) {
+        category = MapaApp.categories[i];
+        break;
+      }
     }
     var categoryName = category ? category.nome : location.categoria;
     var categoryColor = location.cor_pin || (category ? category.cor : "#3498db");
